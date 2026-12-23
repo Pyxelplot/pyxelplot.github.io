@@ -135,6 +135,8 @@ def split_columns(types, stair_depth, n_cols):
 
 def stack(types, depth):
     """Divide a column's depth between its rooms: minimums first, then shares."""
+    if not types:
+        return [], False
     mins = sum(ROOMS[t][2] for t in types)
     weights = sum(ROOMS[t][3] for t in types)
     if mins > depth:

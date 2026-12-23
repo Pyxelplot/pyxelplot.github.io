@@ -1,4 +1,4 @@
-const API_BASE = `${window.location.protocol}//${window.location.hostname}:8002`;
+const API_BASE = ((window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") ? "http://127.0.0.1:8002" : "https://pyxelplot-backend.onrender.com");
 let currentData = null;
 
 const el = (id) => document.getElementById(id);

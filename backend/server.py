@@ -81,9 +81,15 @@ class Handler(BaseHTTPRequestHandler):
         self._send_cors()
         self.end_headers()
 
+    def do_HEAD(self):
+        path = self.path.split("?")[0]
+        self.send_response(200 if path in ("/", "/health", "/output.json", "/latest") else 404)
+        self._send_cors()
+        self.end_headers()
+
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path == "/health":
+        if path in ("/", "/health"):
             self._send_json(200, {"status": "ok", "service": "habitat-studio-backend", "port": PORT})
         elif path in ("/output.json", "/latest"):
             if BACKEND_OUTPUT.exists():
