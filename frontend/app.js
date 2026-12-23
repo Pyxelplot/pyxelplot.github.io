@@ -54,10 +54,10 @@ async function checkBackend() {
   try {
     const res = await fetch(`${API_BASE}/health`);
     if (!res.ok) throw new Error("Unhealthy");
-    pill.textContent = "Backend :8002 Online";
+    pill.textContent = "Server online";
     pill.className = "status-pill online";
   } catch {
-    pill.textContent = "Backend :8002 Offline";
+    pill.textContent = "Server offline";
     pill.className = "status-pill offline";
   }
 }
@@ -150,6 +150,60 @@ function renderRoomsTable(rooms, unit) {
     .join("");
 }
 
+const PLAN_FILL = { living_room: "#bfdbfe", dining: "#fed7aa", kitchen: "#fde68a", bedroom: "#c7d2fe",
+  master_bedroom: "#ddd6fe", bathroom: "#a5f3fc", balcony: "#bbf7d0", garage: "#cbd5e1", study: "#f5d0fe" };
+
+function thumbnail(option) {
+  const { plot_width: w, plot_length: h } = option.summary;
+  const rects = option.rooms.filter((r) => r.floor === 1).map((r) =>
+    `<rect x="${Number(r.x)}" y="${h - r.y - r.height}" width="${Number(r.width)}" height="${Number(r.height)}" fill="${PLAN_FILL[r.type] || "#eef2f8"}" stroke="#14213d" stroke-width="${w / 150}"/>`).join("");
+  return `<svg viewBox="0 0 ${Number(w)} ${Number(h)}" aria-hidden="true">${rects}</svg>`;
+}
+
+function renderOptions(data) {
+  const options = data.options || [];
+  el("optionBar").innerHTML = options.map((o, i) =>
+    `<button type="button" class="option-card${i === (data.selected || 0) ? " active" : ""}" data-i="${i}">
+      ${thumbnail(o)}<strong>Design ${i + 1}: ${esc(o.name)}</strong>
+      <span>Score ${esc(o.score)}/100</span>${(o.summary.warnings || []).some((w) => /shrunk|minimum/.test(w)) ? "<span>Some rooms are tight</span>" : ""}<span>Corridor ${esc(o.summary.circulation_pct)}% of floor area</span>
+      <span>Window to room area ${esc(o.summary.daylight_pct)}%</span></button>`).join("");
+  el("moreBtn").classList.toggle("hidden", !data.has_more);
+}
+
+function selectOption(index) {
+  const { summary, rooms } = currentData.options[index];
+  const data = { ...currentData, summary, rooms, selected: index };
+  renderDesign(data);
+  saveDesign(data);
+}
+
+async function showMore() {
+  const btn = el("moreBtn");
+  const start = currentData.options.length;
+  const input = currentData.input;
+  btn.disabled = true;
+  setStatus("Drawing 2 more designs…");
+  try {
+    const res = await fetch(`${API_BASE}/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...input, option_offset: start, option_count: 2 }),
+    });
+    const extra = await res.json();
+    if (!res.ok) throw new Error(extra.error || `HTTP ${res.status}`);
+    if (currentData.input !== input) return;
+    currentData.options.push(...extra.options);
+    currentData.has_more = extra.has_more;
+    if (extra.options.length) selectOption(start);
+    else renderOptions(currentData);
+    setStatus(extra.options.length ? `Added ${extra.options.length} more.` : "No more distinct designs for these inputs.", "ok");
+  } catch (err) {
+    setStatus(`Backend error: ${err.message}`, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function renderDesign(data) {
   if (!data || !Array.isArray(data.rooms)) {
     throw new Error("JSON must contain a 'rooms' array.");
@@ -181,6 +235,7 @@ function renderDesign(data) {
   const notes = Array.isArray(s.climate_recommendations) ? s.climate_recommendations : [];
   el("climateList").innerHTML = notes.map((n) => `<span class="note-chip">${esc(n)}</span>`).join("");
 
+  renderOptions(data);
   populateFloorFilter(data.rooms);
   renderRoomsTable(data.rooms, unit);
   el("jsonPreview").textContent = JSON.stringify(data, null, 2);
@@ -195,7 +250,7 @@ async function handleGenerate(event) {
     return;
   }
   btn.disabled = true;
-  setStatus("Sending input JSON to backend :8002...");
+  setStatus("Drawing your plan… the free server can take a minute to wake up.");
   try {
     const res = await fetch(`${API_BASE}/generate`, {
       method: "POST",
@@ -205,7 +260,9 @@ async function handleGenerate(event) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     renderDesign(data);
-    setStatus(`Generated ${data.rooms.length} rooms and saved output.json.`, "ok");
+    saveDesign(data);
+    switchTab("plan");
+    setStatus(`Generated ${data.rooms.length} rooms. The floor plan is updated.`, "ok");
     checkBackend();
   } catch (err) {
     setStatus(`Backend error: ${err.message}`, "err");
@@ -220,7 +277,9 @@ async function loadLatestJsonFile() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     renderDesign(data);
-    setStatus("Loaded ./output.json into table.", "ok");
+    saveDesign(data);
+    fillForm(data.input);
+    setStatus("Loaded the sample design.", "ok");
   } catch (err) {
     setStatus(`Could not load ./output.json: ${err.message}`, "err");
   }
@@ -241,12 +300,53 @@ function downloadOutputJson() {
 }
 
 function switchTab(mode) {
-  const showTable = mode === "table";
-  el("tabTable").classList.toggle("active", showTable);
-  el("tabJson").classList.toggle("active", !showTable);
-  el("panelTable").classList.toggle("hidden", !showTable);
-  el("panelJson").classList.toggle("hidden", showTable);
-  el("copyJsonBtn").classList.toggle("hidden", showTable);
+  [["plan", "Plan"], ["table", "Table"], ["json", "Json"]].forEach(([key, name]) => {
+    el(`tab${name}`).classList.toggle("active", key === mode);
+    el(`panel${name}`).classList.toggle("hidden", key !== mode);
+  });
+  el("copyJsonBtn").classList.toggle("hidden", mode !== "json");
+  el("floorFilter").parentElement.classList.toggle("hidden", mode !== "table");
+}
+
+const STORE = "pyxelplot:design";
+
+function saveDesign(data) {
+  try { localStorage.setItem(STORE, JSON.stringify(data)); } catch {}
+}
+
+function fillForm(input = {}) {
+  Object.entries(input).forEach(([key, value]) => {
+    const node = el(key);
+    if (!node) return;
+    if (node.type === "checkbox") node.checked = Boolean(value);
+    else {
+      if (LENGTH_FIELDS.includes(key)) node.step = "any";
+      node.value = value;
+    }
+  });
+  syncUnitLabels();
+  el("slope_angle_deg").disabled = el("terrain").value !== "sloped";
+}
+
+function addSteppers() {
+  ["bedrooms", "bathrooms", "floors", "living_rooms", "kitchens", "parking_spaces"].forEach((id) => {
+    const input = el(id);
+    const box = document.createElement("span");
+    box.className = "stepper";
+    input.replaceWith(box);
+    const button = (text, dir) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.setAttribute("aria-label", `${dir > 0 ? "More" : "Fewer"} ${id.replace("_", " ")}`);
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), Number(input.value) + dir)));
+      });
+      return b;
+    };
+    box.append(button("−", -1), input, button("+", 1));
+  });
 }
 
 el("unit").addEventListener("change", () => {
@@ -263,6 +363,7 @@ el("floorFilter").addEventListener("change", () => {
     renderRoomsTable(currentData.rooms, unit);
   }
 });
+el("tabPlan").addEventListener("click", () => switchTab("plan"));
 el("tabTable").addEventListener("click", () => switchTab("table"));
 el("tabJson").addEventListener("click", () => switchTab("json"));
 el("copyJsonBtn").addEventListener("click", async () => {
@@ -280,6 +381,8 @@ el("jsonUpload").addEventListener("change", async (e) => {
   try {
     const parsed = JSON.parse(await file.text());
     renderDesign(parsed);
+    saveDesign(parsed);
+    fillForm(parsed.input);
     setStatus(`Loaded ${file.name} into table.`, "ok");
   } catch (err) {
     setStatus(`Invalid JSON file: ${err.message}`, "err");
@@ -291,4 +394,18 @@ el("jsonUpload").addEventListener("change", async (e) => {
 syncUnitLabels();
 syncTerrainControl();
 checkBackend();
-loadLatestJsonFile();
+addSteppers();
+el("moreBtn").addEventListener("click", showMore);
+el("optionBar").addEventListener("click", (e) => {
+  const card = e.target.closest(".option-card");
+  if (card) selectOption(Number(card.dataset.i));
+});
+switchTab("plan");
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem(STORE)); } catch {}
+if (saved) {
+  renderDesign(saved);
+  fillForm(saved.input);
+} else {
+  loadLatestJsonFile();
+}

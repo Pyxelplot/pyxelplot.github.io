@@ -19,6 +19,10 @@ from pathlib import Path
 
 FT_TO_M = 0.3048
 
+# Plots no wider AND no longer than this get no corridor in the first three designs.
+NO_CORRIDOR_MAX_WIDTH_M = 10.0
+NO_CORRIDOR_MAX_LENGTH_M = 12.0
+
 # form id: (default, min, max)   (lengths: defaults and minimums are in metres)
 NUMBERS = {
     "plot_width": (12, 3, None), "plot_length": (15, 3, None),
@@ -150,16 +154,41 @@ def stack(types, depth):
     return out, mins > depth + 1e-9
 
 
-def layout_local(inp, U, V, mirror, flip_public, flip_private):
+def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", ratio=0.5, zoned=False):
     """Rooms in local coords: u = left to right from the road, v = front to back."""
     floors = program(inp)
-    n_cols = 2 if (U - 1.0) / 2 >= 2.1 else 1
     corr = min(1.2, max(0.9, U * 0.12))
-    col_w = (U - corr) / n_cols
+    if plan.startswith("open"):
+        corr = 0.0
+        left = U * ratio if U >= 4.2 else U
+        spans = [(0.0, left), (left, U)] if U >= 4.2 else [(0.0, U)]
+        hall = (left, left)
+    elif plan != "side":
+        left = (U - corr) * ratio
+        spans, hall = [(0.0, left), (left + corr, U)], (left, left + corr)
+    else:
+        spans, hall = [(corr, U)], (0.0, corr)
+    n_cols = len(spans)
     stair = min(3.0, V * 0.3) if inp["floors"] > 1 else 0.0
     rooms, tight = [], False
     for fi, types in enumerate(floors):
+        start = 0.0
+        if plan.endswith("hall") and fi == 0:
+            types = list(types)
+            bays = types.count("garage")
+            start = 4.5 if bays else min(4.5, max(3.0, V * 0.25))
+            types.remove("living_room")
+            types = [t for t in types if t != "garage"]
+            for i in range(bays):
+                rooms.append({"type": "garage", "floor": 1, "u0": 3.0 * i, "u1": 3.0 * (i + 1),
+                              "v0": 0.0, "v1": start, "col": None})
+            rooms.append({"type": "living_room", "floor": 1, "u0": 3.0 * bays, "u1": U, "v0": 0.0,
+                          "v1": start, "col": None, "hall": hall})
         cols = split_columns(types, stair, n_cols)
+        day = [t for t in types if ROOMS[t][4] <= 4]
+        night = [t for t in types if ROOMS[t][4] > 4]
+        if zoned and n_cols == 2 and day and night:
+            cols = [night, day]
         for ci, col in enumerate(cols):
             def order(t):
                 k = ROOMS[t][4]
@@ -167,20 +196,87 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private):
                     k = {True: 4, False: 16}[t in PUBLIC] - k
                 return k
             col.sort(key=order)
-            u0 = 0.0 if ci == 0 else col_w + corr
-            placed, squeezed = stack(col, V - (stair if ci == 0 else 0.0))
+            u0, u1 = spans[ci]
+            placed, squeezed = stack(col, V - start - (stair if ci == 0 else 0.0))
+            placed = [(t, a + start, b + start) for t, a, b in placed]
             tight |= squeezed
             if ci == 0 and stair:
                 placed.append(("staircase", V - stair, V))
             for t, v0, v1 in placed:
-                rooms.append({"type": t, "floor": fi + 1, "u0": u0, "u1": u0 + col_w,
+                rooms.append({"type": t, "floor": fi + 1, "u0": u0, "u1": u1,
                               "v0": v0, "v1": v1, "col": ci})
-        rooms.append({"type": "corridor", "floor": fi + 1, "u0": col_w, "u1": col_w + corr,
-                      "v0": 0.0, "v1": V, "col": None})
+        if corr:
+            rooms.append({"type": "corridor", "floor": fi + 1, "u0": hall[0], "u1": hall[1],
+                          "v0": start, "v1": V, "col": None})
     if mirror:
         for r in rooms:
             r["u0"], r["u1"] = U - r["u1"], U - r["u0"]
+            if "hall" in r:
+                r["hall"] = (U - r["hall"][1], U - r["hall"][0])
+    if plan.startswith("open"):
+        connect_rooms(rooms, U, V)
     return rooms, tight
+
+
+def connect_rooms(rooms, U, V):
+    """Without a corridor, join rooms through shared walls, preferring to walk through
+    living spaces rather than bedrooms or bathrooms."""
+    cost = {"living_room": 1, "dining": 1, "staircase": 1, "kitchen": 3, "study": 6,
+            "bedroom": 20, "master_bedroom": 20}
+
+    def shared(a, b):
+        for axis, other in (("u", "v"), ("v", "u")):
+            lo, hi = max(a[other + "0"], b[other + "0"]), min(a[other + "1"], b[other + "1"])
+            for mine, theirs in (("0", "1"), ("1", "0")):
+                edge = a[axis + mine]
+                if abs(edge - b[axis + theirs]) < 1e-6 and hi - lo >= 0.7:
+                    return ((edge, lo), (edge, hi)) if axis == "u" else ((lo, edge), (hi, edge))
+        return None
+
+    def door(room, p, q, width):
+        length = math.dist(p, q)
+        width = min(width, length - 0.1)
+        ends = [tuple(x + (y - x) * f for x, y in zip(p, q))
+                for f in ((length - width) / 2 / length, (length + width) / 2 / length)]
+        room.setdefault("extra", []).append(("door", ends[0], ends[1], 2.1, 0.0))
+
+    for floor in sorted({r["floor"] for r in rooms}):
+        here = [r for r in rooms if r["floor"] == floor]
+        for r in here:
+            r["open"] = True
+        usable = [r for r in here if r["type"] != "garage"]
+        if not usable:
+            continue
+        rank = ["living_room", "dining", "kitchen"] if floor == 1 else ["staircase"]
+        root = min(usable, key=lambda r: (rank.index(r["type"]) if r["type"] in rank else 9, r["v0"]))
+        if floor == 1:  # front door, or a side door if parking is in front
+            if root["v0"] < 1e-6:
+                door(root, (root["u0"], 0.0), (root["u1"], 0.0), 1.1)
+            else:
+                edge = 0.0 if root["u0"] < 1e-6 else U
+                door(root, (edge, root["v0"]), (edge, root["v1"]), 1.1)
+        root["to"] = "exterior" if floor == 1 else "staircase"
+        best = {id(root): 0}
+        queue, done = [(0, 0, root, None, None)], set()
+        n = 0
+        while queue:
+            queue.sort(key=lambda x: x[:2])
+            total, _, room, parent, wall = queue.pop(0)
+            if id(room) in done:
+                continue
+            done.add(id(room))
+            if parent:
+                door(room, *wall, 0.75 if room["type"] == "bathroom" else 0.9)
+                room["to"] = parent["type"]
+                ensuite = room["type"] in ("bathroom", "balcony") and "bedroom" in parent["type"]
+                room["through"] = parent is not root and cost.get(parent["type"], 100) >= 20 and not ensuite
+            for nxt in usable:
+                wall_ = None if id(nxt) in done else shared(nxt, room)
+                new = total + cost.get(room["type"], 100)
+                if wall_ and new < best.get(id(nxt), 1e9):
+                    best[id(nxt)] = new
+                    n += 1
+                    queue.append((new, n, nxt, room, wall_))
 
 
 def envelope(inp):
@@ -204,18 +300,6 @@ def to_world(facing, box, u, v):
             "east": (x1 - v, y0 + u), "west": (x0 + v, y1 - u)}[facing]
 
 
-def vastu_score(rooms, inp, box):
-    """Distance of kitchens from the south-east and master bedroom from the south-west."""
-    x0, y0, x1, _ = box
-    total = 0.0
-    for r in rooms:
-        target = {"kitchen": (x1, y0), "master_bedroom": (x0, y0)}.get(r["type"])
-        if target:
-            c = to_world(inp["facing"], box, (r["u0"] + r["u1"]) / 2, (r["v0"] + r["v1"]) / 2)
-            total += math.dist(c, target)
-    return total
-
-
 def openings(r, inp, U, V, k):
     """Doors and windows as (kind, (u, v) start, (u, v) end, height, sill) in metres."""
     out = []
@@ -233,16 +317,25 @@ def openings(r, inp, U, V, k):
         out.append((kind, p, q, height, sill))
 
     if t == "corridor":
-        if r["floor"] == 1:
+        if r["floor"] == 1 and v0 < 1e-6:
             add("door", "front", 1.1, door_h)
         return out
     if t == "garage":
         if v0 < 1e-6:
             add("door", "front", 2.7, door_h)
         return out
-    # the wall shared with the corridor
+    if "hall" in r:  # entrance from the road, then through to the corridor behind
+        add("door", "front", 1.1, door_h)
+        mid = (r["hall"][0] + r["hall"][1]) / 2
+        out.append(("door", (mid - 0.45, v1), (mid + 0.45, v1), door_h, 0.0))
+        for side, edge in (("left", u0 < 1e-6), ("right", u1 > U - 1e-6)):
+            if edge:
+                add("window", side, 1.8, min(1.2, wall_h - 0.9), 0.9)
+        return out
+    # the wall shared with the corridor (no-corridor plans add doors separately)
     inner = "right" if (u0 < 1e-6 and u1 < U - 1e-6) else "left"
-    add("door", inner, 0.75 if t == "bathroom" else 0.9, door_h)
+    if not r.get("open"):
+        add("door", inner, 0.75 if t == "bathroom" else 0.9, door_h)
     if t == "balcony":
         return out
 
@@ -285,21 +378,11 @@ def climate_notes(inp):
     return [notes[inp["weather"]]]
 
 
-def generate_layout(raw_inputs):
-    inp = read_inputs(raw_inputs)
+def build_design(inp, box, U, V, local, tight):
+    """Turn one local layout into output rooms, warnings and summary."""
     unit = inp["unit"]
     k = FT_TO_M if unit == "ft" else 1.0
-    box = envelope(inp)
     ns = inp["facing"] in ("north", "south")
-    U = box[2] - box[0] if ns else box[3] - box[1]
-    V = box[3] - box[1] if ns else box[2] - box[0]
-
-    flags = (False, True)
-    if inp["vastu_preference"]:
-        options = [layout_local(inp, U, V, a, b, c) for a in flags for b in flags for c in flags]
-        local, tight = min(options, key=lambda o: (o[1], vastu_score(o[0], inp, box)))
-    else:
-        local, tight = layout_local(inp, U, V, False, False, False)
 
     def q(metres):
         return round(metres / k, 3)
@@ -320,7 +403,9 @@ def generate_layout(raw_inputs):
                 "x": x0, "y": y0, "width": round(x1 - x0, 3), "height": round(y1 - y0, 3),
                 "doors": [], "windows": []}
         room["area"] = round(room["width"] * room["height"], 2)
-        for kind, p, s, height, sill in openings(r, inp, U, V, k):
+        for kind, p, s, height, sill in openings(r, inp, U, V, k) + r.get("extra", []):
+            outside = any(abs(p[i] - s[i]) < 1e-6 and min(abs(p[i]), abs(p[i] - size)) < 1e-6
+                          for i, size in ((0, U), (1, V)))
             p, s = to_world(inp["facing"], box, *p), to_world(inp["facing"], box, *s)
             horizontal = abs(p[1] - s[1]) < 1e-6
             axis = 0 if horizontal else 1
@@ -335,10 +420,13 @@ def generate_layout(raw_inputs):
                     "offset": round(start - (x0 if horizontal else y0), 3),
                     "width": round(end - start, 3), "height": q(height)}
             if kind == "door":
-                item["connects_to"] = "exterior" if t in ("corridor", "garage") else "corridor"
+                item["connects_to"] = "exterior" if t in ("corridor", "garage") or ("hall" in r and wall == {
+                    "south": "south", "north": "north", "east": "east", "west": "west"}[inp["facing"]]) else "corridor"
             else:
                 item["sill_height"] = q(sill)
                 item["shading_overhang"] = q({"rainy": 0.9, "humid": 0.75, "cold": 0.35, "hot": 0.8}[inp["weather"]])
+            if kind == "door" and r.get("open") and t != "garage":
+                item["connects_to"] = "exterior" if outside else r.get("to", "exterior")
             items.append(item)
         short, long_ = sorted((r["u1"] - r["u0"], r["v1"] - r["v0"]))
         need = {"garage": (2.4, 4.5), "bathroom": (1.2, 1.8), "balcony": (1.0, 2.0),
@@ -391,7 +479,123 @@ def generate_layout(raw_inputs):
         floor_height=inp["wall_height"], vastu_preference=inp["vastu_preference"],
         foundation_type="Stepped Plinth & Retaining Wall" if sloped else "Reinforced Concrete Slab-on-Grade",
         roof_type=roof[inp["weather"]], climate_recommendations=notes, warnings=warnings)
-    return {"input": inp, "summary": summary, "rooms": rooms}
+    floor_area = summary["total_built_area"]
+    through = sum(r.get("through", False) for r in local)
+    if through:
+        warnings.append("No corridor: some rooms are reached through a bedroom or bathroom.")
+    unreachable = [r for r in local if r.get("open") and r["type"] != "garage" and "to" not in r]
+    if unreachable:
+        warnings.append("No corridor: not every room could be given a door.")
+    plot_area = summary["plot_area"]
+    hall = sum(r["area"] for r in rooms if r["type"] == "corridor")
+    living = [r for r in rooms if r["type"] in ("living_room", "dining", "kitchen", "study", "bedroom", "master_bedroom")]
+    glass = sum(w["width"] * w["height"] for r in living for w in r["windows"])
+    shapes = [max(r["width"], r["height"]) / max(min(r["width"], r["height"]), 0.01) for r in living]
+    summary.update(
+        ground_coverage_pct=round(100 * sum(r["area"] for r in rooms if r["floor"] == 1) / plot_area, 1),
+        floor_area_ratio=round(floor_area / plot_area, 2),
+        circulation_pct=round(100 * hall / floor_area, 1),
+        daylight_pct=round(100 * glass / max(sum(r["area"] for r in living), 0.01), 1))
+
+    dark = sum(not r["windows"] for r in living)
+    pairs = [(a, b) for a in rooms for b in rooms
+             if a["type"] == "kitchen" and b["type"] == "dining" and a["floor"] == b["floor"]]
+    near = not pairs or any(math.dist((a["x"] + a["width"] / 2, a["y"] + a["height"] / 2),
+                                      (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)) * k <= 4 for a, b in pairs)
+    score = (100 - 8 * through - 40 * bool(unreachable) - 25 * tight - 4 * len(small) - 6 * dark
+             - 8 * sum(max(0, s - 1.6) for s in shapes) / max(len(shapes), 1)
+             - 0.4 * max(0, summary["circulation_pct"] - 10) - (0 if near else 6)
+             - 8 * sum(w.startswith("Vastu") for w in warnings))
+    return {"score": max(0, round(score)), "summary": summary, "rooms": rooms}
+
+
+def difference(a, b):
+    """0 to 1: how differently two designs arrange rooms (mirror images count as equal)."""
+    (plan_a, x), (plan_b, y) = a["sig"], b["sig"]
+    if plan_a != plan_b:
+        return 1.0
+    swapped = {(f, t, None if c is None else 1 - c, v) for f, t, c, v in y}
+    return 1 - max(len(x & y), len(x & swapped)) / max(len(x), len(y), 1)
+
+
+def ranked_designs(inp):
+    """All distinct designs, best first. The order is the same on every call."""
+    k = FT_TO_M if inp["unit"] == "ft" else 1.0
+    box = envelope(inp)
+    ns = inp["facing"] in ("north", "south")
+    U = box[2] - box[0] if ns else box[3] - box[1]
+    V = box[3] - box[1] if ns else box[2] - box[0]
+    corr = min(1.2, max(0.9, U * 0.12))
+    plans = []
+    for ratio in (0.5, 0.38, 0.62):
+        if (U - corr) * min(ratio, 1 - ratio) >= 2.1:
+            plans += [("Central corridor" if ratio == 0.5 else "Wide and narrow wings", "central", ratio, False),
+                      ("Day and night wings", "central", ratio, True)]
+    bays = inp["parking_spaces"]
+    if (U - corr) / 2 >= max(2.1, 3.0 * bays) and U - 3.0 * bays >= 3.5 and V >= 9:
+        plans.append(("Wide front living room", "hall", 0.5, False))
+    if U - corr <= 8 or not plans:
+        plans.append(("Side corridor", "side", 0.5, False))
+
+    small_plot = (inp["plot_width"] * k <= NO_CORRIDOR_MAX_WIDTH_M + 0.01
+                  and inp["plot_length"] * k <= NO_CORRIDOR_MAX_LENGTH_M + 0.01)
+    if small_plot:
+        plans += [(name, "open", ratio, zoned) for name, ratio, zoned in (
+            ("No corridor, equal halves", 0.5, False), ("No corridor, wide and narrow", 0.6, False),
+            ("No corridor, day and night", 0.45, True), ("No corridor, narrow and wide", 0.4, False),
+            ("No corridor, uneven halves", 0.56, False), ("No corridor, wide living side", 0.65, True))]
+        if U - 3.0 * bays >= 3.5 and V >= 7:
+            plans.append(("No corridor, front living room", "openhall", 0.5, False))
+
+    pool, flags = [], (False, True)
+    for name, plan, ratio, zoned in plans:
+        for mirror in flags:
+            for a in flags:
+                for b in flags:
+                    local, tight = layout_local(inp, U, V, mirror, a, b, plan, ratio, zoned)
+                    design = build_design(inp, box, U, V, local, tight)
+                    design["name"] = name
+                    sig = {(r["floor"], r["type"], r["col"], round(r["v0"] / (1.0 if r["col"] is not None else 9)))
+                           for r in local if r["type"] not in ("corridor", "staircase")}
+                    design["sig"] = (plan, sig)
+                    design["open"] = plan.startswith("open")
+                    pool.append(design)
+
+    chosen = []
+    if small_plot:  # the first three must have no corridor
+        opened = [d for d in pool if d["open"]]
+        for threshold in (0.35, 0.2, 0.01, 0.0):
+            while len(chosen) < 3:
+                fresh = [d for d in opened if all(d["rooms"] != c["rooms"] and difference(d, c) >= threshold
+                                                  for c in chosen)]
+                if not fresh:
+                    break
+                chosen.append(max(fresh, key=lambda d: d["score"]))
+        if len(chosen) < 3:
+            pool = []  # show fewer designs rather than fill up with corridor plans
+    for threshold in (0.35, 0.2, 0.01):  # very different first, then closer variants
+        while len(chosen) < 15:
+            fresh = [d for d in pool if all(difference(d, c) >= threshold for c in chosen)]
+            if not fresh:
+                break
+            used = [c["sig"][0] for c in chosen]
+            chosen.append(max(fresh, key=lambda d: d["score"] - 10 * used.count(d["sig"][0])))
+    for d in chosen:
+        del d["sig"], d["open"]
+    return chosen
+
+
+def generate_layout(raw_inputs, offset=0, count=3):
+    """Return `count` designs starting at `offset`; the first is also at top level."""
+    inp = read_inputs(raw_inputs)
+    designs = ranked_designs(inp)
+    options = designs[offset:offset + count]
+    result = {"input": inp, "options": options, "has_more": offset + count < len(designs)}
+    if options:
+        result.update(summary=options[0]["summary"], rooms=options[0]["rooms"])
+    return result
+
+
 
 
 # ---------------------------------------------------------------- validation

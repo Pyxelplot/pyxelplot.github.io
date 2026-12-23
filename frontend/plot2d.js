@@ -420,10 +420,6 @@ function updateSchedule() {
     .join("");
 }
 
-function updateSvgLink() {
-  el("openSvgLink").href = `./plots/floor_${currentFloor}.svg?t=${Date.now()}`;
-}
-
 function loadModel(data, label) {
   currentModel = normalizeToMeters(data);
   if (!currentModel.floors.includes(currentFloor)) currentFloor = currentModel.floors[0];
@@ -435,17 +431,23 @@ function loadModel(data, label) {
     span.textContent = currentModel.sourceUnit;
   });
   updateSchedule();
-  updateSvgLink();
   drawPlan();
   setStatus(`Loaded ${label} (coordinates in ${currentModel.sourceUnit}).`, "ok");
 }
 
+const STORE = "pyxelplot:design";
+if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
+window.addEventListener("storage", (e) => { if (e.key === STORE) fetchOutputJson(); });
+
 async function fetchOutputJson() {
   try {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE)); } catch {}
+    if (saved) return loadModel(saved, "your latest design");
     const res = await fetch(`./output.json?t=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    loadModel(data, "./output.json");
+    loadModel(data, "the sample design");
   } catch (err) {
     setStatus(`Could not load ./output.json: ${err.message}`, "err");
   }
@@ -455,7 +457,6 @@ el("floorSelect").addEventListener("change", (e) => {
   currentFloor = Number(e.target.value);
   hoveredRoomId = null;
   updateSchedule();
-  updateSvgLink();
   drawPlan();
 });
 
@@ -481,10 +482,10 @@ el("downloadPngBtn").addEventListener("click", () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `habitat_floor_${currentFloor}_2d.png`;
+    a.download = `pyxelplot_floor_${currentFloor}_2d.png`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatus(`Downloaded habitat_floor_${currentFloor}_2d.png`, "ok");
+    setStatus(`Downloaded pyxelplot_floor_${currentFloor}_2d.png`, "ok");
   }, "image/png");
 });
 

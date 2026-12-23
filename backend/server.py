@@ -43,7 +43,14 @@ DEFAULT_INPUT = {
 
 
 def generate_design(raw_payload):
-    return generate_layout(raw_payload if isinstance(raw_payload, dict) else {})
+    data = raw_payload if isinstance(raw_payload, dict) else {}
+    offset = max(0, int(data.get("option_offset") or 0))
+    count = min(3, max(1, int(data.get("option_count") or 3)))
+    return generate_layout(data, offset, count)
+
+
+def payload_offset(payload):
+    return isinstance(payload, dict) and int(payload.get("option_offset") or 0) > 0
 
 
 def save_output(data):
@@ -116,7 +123,8 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError) as exc:
             self._send_json(400, {"error": str(exc)})
             return
-        save_output(result)
+        if result["options"] and not payload_offset(payload):
+            save_output(result)
         self._send_json(200, result)
 
 

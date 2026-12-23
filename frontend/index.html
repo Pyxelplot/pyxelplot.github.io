@@ -16,13 +16,13 @@
       </div>
     </div>
     <div class="topbar-actions">
-      <span id="backendStatus" class="status-pill offline">Checking :8002...</span>
-      <button type="button" id="loadLatestBtn" class="btn btn-ghost">Load ./output.json</button>
+      <span id="backendStatus" class="status-pill offline">Connecting…</span>
+      <button type="button" id="loadLatestBtn" class="btn btn-ghost">Load sample</button>
       <label class="btn btn-ghost file-label">
         Upload .json
         <input type="file" id="jsonUpload" accept=".json,application/json" hidden />
       </label>
-      <a href="./plot2d.html" class="btn btn-secondary" style="text-decoration:none;">2D Floor Plan →</a>
+      <a href="./plot2d.html" class="btn btn-secondary" style="text-decoration:none;">Open full plan</a>
       <button type="button" id="downloadJsonBtn" class="btn btn-secondary">Download output.json</button>
     </div>
   </header>
@@ -160,12 +160,12 @@
         </fieldset>
 
         <fieldset>
-          <legend>User Notes (for AI loop later)</legend>
+          <legend>Notes</legend>
           <textarea id="user_notes" rows="2" placeholder="e.g., Larger master bedroom facing east, shaded balcony..."></textarea>
         </fieldset>
 
         <button type="submit" id="generateBtn" class="btn btn-primary full-width">
-          Generate Layout via Backend (:8002)
+          Generate floor plan
         </button>
         <p id="statusMessage" class="status-msg" role="status"></p>
       </form>
@@ -177,13 +177,17 @@
         <span id="roomCountBadge" class="badge">0 rooms</span>
       </div>
 
+      <div id="optionBar" class="option-bar"></div>
+      <button type="button" id="moreBtn" class="btn btn-secondary hidden">Show 2 more designs</button>
+
       <div id="warningBox" class="warning-box hidden"></div>
       <div id="summaryGrid" class="kpi-grid"></div>
       <div id="climateList" class="notes-bar"></div>
 
       <div class="tabs-bar">
         <div class="tabs">
-          <button type="button" id="tabTable" class="tab active">Rooms Table</button>
+          <button type="button" id="tabPlan" class="tab active">Floor plan</button>
+          <button type="button" id="tabTable" class="tab">Rooms table</button>
           <button type="button" id="tabJson" class="tab">Raw output.json</button>
         </div>
         <div class="controls">
@@ -197,7 +201,9 @@
         </div>
       </div>
 
-      <div id="panelTable" class="table-wrap">
+      <iframe id="panelPlan" src="./plot2d.html?embed=1" title="2D floor plan"></iframe>
+
+      <div id="panelTable" class="table-wrap hidden">
         <table id="roomsTable">
           <thead>
             <tr>

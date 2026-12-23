@@ -129,3 +129,28 @@ th { background: #0f172a; color: #93c5fd; position: sticky; top: 0; }
 @media (max-width: 1020px) {
   .workspace { grid-template-columns: 1fr; }
 }
+
+/* Drafting-sheet theme */
+@import url("https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap");
+:root { --bg:#eef2f8; --surface:#fff; --surface-alt:#f7f9fd; --border:#d8e0ee; --border-bright:#bcc8de; --text:#14213d; --muted:#53617d; --accent:#1f4fd8; --accent-strong:#1f4fd8; }
+body { font-family:Archivo,system-ui,sans-serif; background:var(--bg) linear-gradient(#dfe6f2 1px,transparent 1px) 0 0/24px 24px; background-image:linear-gradient(#dfe6f2 1px,transparent 1px),linear-gradient(90deg,#dfe6f2 1px,transparent 1px); }
+.topbar { background:#173a9e; color:#fff; border:0; }
+.topbar .subtitle { color:#cbd8ff; }
+.topbar .btn, .topbar label, .topbar .status-pill { color:#fff; border-color:#ffffff66; background:transparent; }
+.brand-mark { background:#fff; color:#173a9e; }
+input, select, textarea, .btn, .inspector, th, thead, .coord-pill, .note-chip { background:#fff; color:var(--text); }
+.btn-primary, .topbar .btn-primary { background:#1f4fd8; color:#fff; }
+.btn-secondary { color:#173a9e; }
+th, legend, .side-card h2 { color:#173a9e; text-transform:none; letter-spacing:0; }
+legend { font-size:.92rem; }
+.opening-list, .legend { color:var(--muted); }
+.warning-box { color:#7a4b00; }
+.status-msg.ok { color:#08704b; }
+.status-msg.err { color:#b42318; }
+.badge { color:#173a9e; }
+:focus-visible { outline:3px solid #f2a900; outline-offset:2px; }
+.embed .topbar > .brand, .embed .actions > :not(.inline-ctrl):not(#downloadPngBtn), .embed .side-card { display:none; }
+.embed .topbar { background:#fff; padding:8px; }
+.embed .topbar .inline-ctrl, .embed select { color:var(--text); }
+.embed .workspace { grid-template-columns:1fr; padding:8px; }
+.embed { background:#fff; min-height:0; }
