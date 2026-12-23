@@ -9,8 +9,9 @@ BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
 BACKEND_OUTPUT = BASE_DIR / "output.json"
 FRONTEND_OUTPUT = FRONTEND_DIR / "output.json"
-HOST = "127.0.0.1"
-PORT = 8002
+import os
+HOST = os.environ.get("HOST", "0.0.0.0")
+PORT = int(os.environ.get("PORT", "8002"))
 
 DEFAULT_INPUT = {
     "plot_width": 12.0,
