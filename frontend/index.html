@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habitat Studio — Generative House Planner</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">HS</div>
+      <div>
+        <h1>Habitat Studio</h1>
+        <p class="subtitle">Schema-driven layout generator &amp; room table viewer</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="backendStatus" class="status-pill offline">Checking :8002...</span>
+      <button type="button" id="loadLatestBtn" class="btn btn-ghost">Load ./output.json</button>
+      <label class="btn btn-ghost file-label">
+        Upload .json
+        <input type="file" id="jsonUpload" accept=".json,application/json" hidden />
+      </label>
+      <a href="./plot2d.html" class="btn btn-secondary" style="text-decoration:none;">2D Floor Plan →</a>
+      <button type="button" id="downloadJsonBtn" class="btn btn-secondary">Download output.json</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel form-panel">
+      <div class="panel-header">
+        <h2>Design Inputs</h2>
+        <a href="./schema.json" target="_blank" class="schema-link">View schema.json</a>
+      </div>
+
+      <form id="designForm">
+        <fieldset>
+          <legend>Plot &amp; Location</legend>
+          <div class="grid-3">
+            <label>
+              Plot Width (<span class="unit-label">m</span>)
+              <input type="number" id="plot_width" name="plot_width" step="0.5" min="3" value="12" required />
+            </label>
+            <label>
+              Plot Length (<span class="unit-label">m</span>)
+              <input type="number" id="plot_length" name="plot_length" step="0.5" min="3" value="15" required />
+            </label>
+            <label>
+              Unit
+              <select id="unit" name="unit">
+                <option value="m" selected>Meters (m)</option>
+                <option value="ft">Feet (ft)</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label>
+              Plot Facing
+              <select id="facing" name="facing">
+                <option value="north" selected>North</option>
+                <option value="south">South</option>
+                <option value="east">East</option>
+                <option value="west">West</option>
+              </select>
+            </label>
+            <label>
+              Location (optional)
+              <input type="text" id="location" name="location" placeholder="e.g., Hyderabad, India" value="Hyderabad, India" />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Terrain &amp; Weather</legend>
+          <div class="grid-2">
+            <label>
+              Terrain
+              <select id="terrain" name="terrain">
+                <option value="flat" selected>Flat</option>
+                <option value="sloped">Sloped</option>
+              </select>
+            </label>
+            <label>
+              Slope Angle (deg)
+              <input type="number" id="slope_angle_deg" name="slope_angle_deg" step="0.5" min="0" max="45" value="0" disabled />
+            </label>
+          </div>
+          <div class="grid-2">
+            <label>
+              Weather / Climate
+              <select id="weather" name="weather">
+                <option value="hot" selected>Hot</option>
+                <option value="humid">Humid</option>
+                <option value="cold">Cold</option>
+                <option value="rainy">Rainy</option>
+              </select>
+            </label>
+            <label>
+              Style
+              <select id="architectural_style" name="architectural_style">
+                <option value="modern" selected>Modern</option>
+                <option value="traditional">Traditional</option>
+                <option value="minimalist">Minimalist</option>
+                <option value="tropical">Tropical</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Rooms &amp; Floors</legend>
+          <div class="grid-3">
+            <label>
+              Bedrooms
+              <input type="number" id="bedrooms" name="bedrooms" min="1" max="12" value="3" required />
+            </label>
+            <label>
+              Bathrooms
+              <input type="number" id="bathrooms" name="bathrooms" min="1" max="10" value="2" required />
+            </label>
+            <label>
+              Floors
+              <input type="number" id="floors" name="floors" min="1" max="5" value="1" required />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label>
+              Living Rooms
+              <input type="number" id="living_rooms" name="living_rooms" min="1" max="4" value="1" />
+            </label>
+            <label>
+              Kitchens
+              <input type="number" id="kitchens" name="kitchens" min="1" max="3" value="1" />
+            </label>
+            <label>
+              Parking Spaces
+              <input type="number" id="parking_spaces" name="parking_spaces" min="0" max="4" value="1" />
+            </label>
+          </div>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="dining_room" checked /> Dining Room</label>
+            <label class="check"><input type="checkbox" id="has_balcony" checked /> Balcony</label>
+            <label class="check"><input type="checkbox" id="study_room" /> Study Room</label>
+            <label class="check"><input type="checkbox" id="vastu_preference" /> Vastu Preference</label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Setbacks &amp; Floor Height (<span class="unit-label">m</span>)</legend>
+          <div class="grid-3">
+            <label>Front <input type="number" id="setback_front" step="0.1" min="0" value="1.5" /></label>
+            <label>Rear <input type="number" id="setback_rear" step="0.1" min="0" value="1.0" /></label>
+            <label>Wall Height <input type="number" id="wall_height" step="0.1" min="2.4" value="3.0" /></label>
+          </div>
+          <div class="grid-2">
+            <label>Left <input type="number" id="setback_left" step="0.1" min="0" value="1.0" /></label>
+            <label>Right <input type="number" id="setback_right" step="0.1" min="0" value="1.0" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>User Notes (for AI loop later)</legend>
+          <textarea id="user_notes" rows="2" placeholder="e.g., Larger master bedroom facing east, shaded balcony..."></textarea>
+        </fieldset>
+
+        <button type="submit" id="generateBtn" class="btn btn-primary full-width">
+          Generate Layout via Backend (:8002)
+        </button>
+        <p id="statusMessage" class="status-msg" role="status"></p>
+      </form>
+    </section>
+
+    <section class="panel output-panel">
+      <div class="panel-header">
+        <h2>Generated Output</h2>
+        <span id="roomCountBadge" class="badge">0 rooms</span>
+      </div>
+
+      <div id="warningBox" class="warning-box hidden"></div>
+      <div id="summaryGrid" class="kpi-grid"></div>
+      <div id="climateList" class="notes-bar"></div>
+
+      <div class="tabs-bar">
+        <div class="tabs">
+          <button type="button" id="tabTable" class="tab active">Rooms Table</button>
+          <button type="button" id="tabJson" class="tab">Raw output.json</button>
+        </div>
+        <div class="controls">
+          <label class="inline-filter">
+            Floor:
+            <select id="floorFilter">
+              <option value="all">All Floors</option>
+            </select>
+          </label>
+          <button type="button" id="copyJsonBtn" class="btn btn-ghost btn-sm hidden">Copy JSON</button>
+        </div>
+      </div>
+
+      <div id="panelTable" class="table-wrap">
+        <table id="roomsTable">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Room</th>
+              <th>Type</th>
+              <th>Floor</th>
+              <th>X</th>
+              <th>Y</th>
+              <th>Width</th>
+              <th>Height</th>
+              <th>Area</th>
+              <th>Doors</th>
+              <th>Windows</th>
+            </tr>
+          </thead>
+          <tbody id="roomsTbody">
+            <tr>
+              <td colspan="11" class="empty-cell">No data loaded yet. Click "Generate Layout" or load output.json.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="panelJson" class="json-wrap hidden">
+        <pre id="jsonPreview">{}</pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habitat Studio — 2D Top-View Grid Plot</title>
+  <link rel="stylesheet" href="./plot2d.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">2D</div>
+      <div>
+        <h1>Habitat Studio — Top-View Grid Plot</h1>
+        <p class="subtitle">Coordinate grid &amp; room dimensions strictly in meters (m)</p>
+      </div>
+    </div>
+    <div class="actions">
+      <a href="./index.html" class="btn btn-ghost">← Back to Inputs &amp; Table</a>
+      <label class="inline-ctrl">
+        Floor:
+        <select id="floorSelect"></select>
+      </label>
+      <button type="button" id="reloadBtn" class="btn btn-ghost">Reload output.json</button>
+      <label class="btn btn-ghost file-btn">
+        Upload .json
+        <input type="file" id="jsonUpload" accept=".json,application/json" hidden />
+      </label>
+      <a id="openSvgLink" href="./plots/floor_1.svg" target="_blank" class="btn btn-ghost">Open SVG</a>
+      <button type="button" id="downloadPngBtn" class="btn btn-primary">Download PNG</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="canvas-card">
+      <div class="meta-bar">
+        <span id="metaSummary">Loading ./output.json...</span>
+        <span id="cursorCoords" class="coord-pill">Cursor: (—, —) m</span>
+      </div>
+      <div class="canvas-scroll">
+        <canvas id="planCanvas" width="900" height="700"></canvas>
+      </div>
+      <p id="statusMsg" class="status-msg"></p>
+    </section>
+
+    <aside class="side-card">
+      <h2>Symbol Legend</h2>
+      <ul class="legend">
+        <li><span class="swatch dashed"></span> Plot boundary (setback hatched)</li>
+        <li><span class="swatch door"></span> Door opening &amp; swing arc</li>
+        <li><span class="swatch window"></span> Exterior window</li>
+        <li><span class="swatch origin"></span> Origin corner (0, 0) m</li>
+        <li><span class="swatch pin"></span> Room SW corner (x, y) m</li>
+      </ul>
+
+      <h2>Hovered Room</h2>
+      <div id="inspectorBox" class="inspector">
+        Move cursor over any room on the grid to inspect coordinates, dimensions, doors, and windows.
+      </div>
+
+      <h2>Floor Room Schedule (m)</h2>
+      <div class="mini-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Room</th>
+              <th>(x, y) m</th>
+              <th>W×H m</th>
+              <th>m²</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleBody"></tbody>
+        </table>
+      </div>
+    </aside>
+  </main>
+
+  <script src="./plot2d.js"></script>
+</body>
+</html>
