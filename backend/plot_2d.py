@@ -1,528 +1,608 @@
 #!/usr/bin/env python3
-"""Generate top-view 2D floor plan images on a meter coordinate grid from output.json."""
+"""Pyxelplot: generate and draw 2D floor plans that match the index.html form.
 
+  generate_layout(form_inputs) -> output dict (input, summary, rooms, warnings, climate_notes)
+  validate_layout(data)        -> list of mismatches between the inputs and the rooms
+  generate_plots(json, dir)    -> floor_N.svg (+ .png if matplotlib is installed)
+
+Conventions: +X = East, +Y = North. Plot Width runs along X, Plot Length along Y.
+The front (road) side is the "facing" side; left/right are as seen from the road.
+All lengths in the output use the unit chosen in the form (m or ft).
+Room counts are totals for the whole building.
+"""
 import argparse
 import html
 import json
 import math
+import shutil
 from pathlib import Path
 
 FT_TO_M = 0.3048
 
-ROOM_COLORS = {
-    "living_room": ("#dbeafe", "#1d4ed8"),
-    "master_bedroom": ("#ede9fe", "#6d28d9"),
-    "bedroom": ("#e0e7ff", "#4338ca"),
-    "bathroom": ("#cffafe", "#0e7490"),
-    "kitchen": ("#fef3c7", "#b45309"),
-    "dining": ("#ffedd5", "#c2410c"),
-    "garage": ("#e2e8f0", "#334155"),
-    "balcony": ("#dcfce7", "#15803d"),
-    "study": ("#fae8ff", "#a21caf"),
-    "staircase": ("#f1f5f9", "#475569"),
-    "corridor": ("#f8fafc", "#64748b"),
+# form id: (default, min, max)   (lengths: defaults and minimums are in metres)
+NUMBERS = {
+    "plot_width": (12, 3, None), "plot_length": (15, 3, None),
+    "slope_angle_deg": (0, 0, 45),
+    "bedrooms": (3, 1, 12), "bathrooms": (2, 1, 10), "floors": (1, 1, 5),
+    "living_rooms": (1, 1, 4), "kitchens": (1, 1, 3), "parking_spaces": (1, 0, 4),
+    "setback_front": (1.5, 0, None), "setback_rear": (1.0, 0, None),
+    "setback_left": (1.0, 0, None), "setback_right": (1.0, 0, None),
+    "wall_height": (3.0, 2.4, None),
 }
+INTEGERS = {"bedrooms", "bathrooms", "floors", "living_rooms", "kitchens", "parking_spaces"}
+LENGTHS = {"plot_width", "plot_length", "setback_front", "setback_rear",
+           "setback_left", "setback_right", "wall_height"}
+CHOICES = {
+    "unit": ("m", "ft"),
+    "facing": ("north", "south", "east", "west"),
+    "terrain": ("flat", "sloped"),
+    "weather": ("hot", "humid", "cold", "rainy"),
+    "architectural_style": ("modern", "traditional", "minimalist", "tropical"),
+}
+CHECKS = {"dining_room": True, "has_balcony": True, "study_room": False, "vastu_preference": False}
 
-DEFAULT_COLOR = ("#f1f5f9", "#334155")
+# type: (label, fill, min depth in m, share of spare depth, front-to-back order)
+ROOMS = {
+    "garage": ("Parking", "#e2e8f0", 4.5, 3, 0),
+    "balcony": ("Balcony", "#dcfce7", 1.2, 2, 1),
+    "living_room": ("Living Room", "#dbeafe", 3.0, 16, 2),
+    "dining": ("Dining Room", "#ffedd5", 2.2, 9, 3),
+    "kitchen": ("Kitchen", "#fef3c7", 2.2, 9, 4),
+    "study": ("Study Room", "#fae8ff", 2.2, 7, 5),
+    "bedroom": ("Bedroom", "#e0e7ff", 2.8, 12, 6),
+    "bathroom": ("Bathroom", "#cffafe", 1.5, 3, 7),
+    "master_bedroom": ("Master Bedroom", "#ede9fe", 2.8, 15, 8),
+    "staircase": ("Staircase", "#f1f5f9", 3.0, 0, 9),
+    "corridor": ("Corridor", "#f8fafc", 0, 0, 9),
+}
+PUBLIC = {"living_room", "dining", "kitchen"}
 
 
-def grid_steps(max_dim_m):
-    if max_dim_m <= 16:
-        return 0.5, 1.0
-    if max_dim_m <= 30:
-        return 1.0, 2.0
-    if max_dim_m <= 60:
-        return 2.0, 5.0
-    return 5.0, 10.0
+# ---------------------------------------------------------------- inputs
+def read_inputs(raw):
+    """Apply the same defaults, options and limits as index.html."""
+    raw = dict(raw or {})
+    for side, val in (raw.pop("setbacks", None) or {}).items():
+        raw.setdefault(f"setback_{side}", val)
+    out = {}
+    for key, options in CHOICES.items():
+        val = str(raw.get(key) or options[0]).strip().lower()
+        if val not in options:
+            raise ValueError(f"{key} must be one of {options}, got {val!r}")
+        out[key] = val
+    to_user = 1 / FT_TO_M if out["unit"] == "ft" else 1.0
+    for key, (default, lo, hi) in NUMBERS.items():
+        scale = to_user if key in LENGTHS else 1.0
+        val = raw.get(key)
+        val = default * scale if val in (None, "") else float(val)
+        # small tolerance so round figures in feet are not rejected
+        if not math.isfinite(val) or val < lo * scale - 0.05 or (hi is not None and val > hi):
+            limit = f"at least {lo * scale:.2f}" + (f" and at most {hi}" if hi is not None else "")
+            raise ValueError(f"{key} must be {limit}, got {val}")
+        if key in INTEGERS:
+            if val != int(val):
+                raise ValueError(f"{key} must be a whole number, got {val}")
+            val = int(val)
+        out[key] = val
+    if out["terrain"] == "flat":
+        out["slope_angle_deg"] = 0.0
+    for key, default in CHECKS.items():
+        val = raw.get(key, default)
+        out[key] = val.strip().lower() in ("true", "1", "yes", "on") if isinstance(val, str) else bool(val)
+    out["location"] = str(raw.get("location") or "").strip()
+    out["user_notes"] = str(raw.get("user_notes") or "").strip()
+    return out
 
 
-def fmt_m(val, decimals=2):
-    rounded = round(float(val), decimals)
-    if abs(rounded - round(rounded)) < 1e-9:
-        return f"{int(round(rounded))}"
-    return f"{rounded:.{decimals}f}".rstrip("0").rstrip(".")
+# ---------------------------------------------------------------- layout
+def program(inp):
+    """Return the room types wanted on each floor."""
+    n = inp["floors"]
+    floors = [[] for _ in range(n)]
+    floors[0] += ["garage"] * inp["parking_spaces"]
+    floors[0] += ["living_room"] * inp["living_rooms"] + ["kitchen"] * inp["kitchens"]
+    if inp["dining_room"]:
+        floors[0].append("dining")
+    upper = list(range(1, n)) or [0]
+
+    def emptiest(choices):
+        return min(choices, key=lambda i: sum(ROOMS[t][2] for t in floors[i]))
+
+    for i in range(inp["bedrooms"]):
+        floors[emptiest(upper)].append("master_bedroom" if i == 0 else "bedroom")
+    if inp["study_room"]:
+        floors[emptiest(upper)].append("study")
+    if inp["has_balcony"]:
+        floors[-1].append("balcony")
+    for _ in range(inp["bathrooms"]):
+        def need(i):
+            beds = sum("bedroom" in t for t in floors[i])
+            return (beds + (i == 0)) / (1 + floors[i].count("bathroom"))
+        floors[max(range(n), key=need)].append("bathroom")
+    return floors
 
 
-def normalize_to_meters(data):
-    inp = data.get("input") or {}
-    summary = data.get("summary") or {}
-    raw_rooms = data.get("rooms") or []
+def split_columns(types, stair_depth, n_cols):
+    """Largest rooms first, each into the currently shortest column."""
+    cols = [[] for _ in range(n_cols)]
+    used = [stair_depth] + [0.0] * (n_cols - 1)
+    for t in sorted(types, key=lambda t: -ROOMS[t][2]):
+        i = used.index(min(used))
+        cols[i].append(t)
+        used[i] += ROOMS[t][2]
+    return cols
 
-    unit = summary.get("unit") or inp.get("unit") or "m"
-    factor = FT_TO_M if unit == "ft" else 1.0
 
-    def m(val, fallback=0.0):
-        try:
-            return float(val) * factor
-        except (TypeError, ValueError):
-            return float(fallback) * factor
-
-    plot_w = m(summary.get("plot_width") or inp.get("plot_width"), 12.0)
-    plot_l = m(summary.get("plot_length") or inp.get("plot_length"), 15.0)
-    if plot_w <= 0:
-        plot_w = max((m(r.get("x", 0)) + m(r.get("width", 1)) for r in raw_rooms), default=12.0) + 1.0
-    if plot_l <= 0:
-        plot_l = max((m(r.get("y", 0)) + m(r.get("height", 1)) for r in raw_rooms), default=15.0) + 1.0
-
-    if raw_rooms:
-        min_x = min(m(r["x"]) for r in raw_rooms)
-        min_y = min(m(r["y"]) for r in raw_rooms)
-        max_x = max(m(r["x"]) + m(r["width"]) for r in raw_rooms)
-        max_y = max(m(r["y"]) + m(r["height"]) for r in raw_rooms)
-        bx, by, bw, bh = min_x, min_y, max_x - min_x, max_y - min_y
+def stack(types, depth):
+    """Divide a column's depth between its rooms: minimums first, then shares."""
+    mins = sum(ROOMS[t][2] for t in types)
+    weights = sum(ROOMS[t][3] for t in types)
+    if mins > depth:
+        sizes = [depth * ROOMS[t][2] / mins for t in types]
     else:
-        bx = m(inp.get("setback_left"), 1.0)
-        by = m(inp.get("setback_front"), 1.5)
-        bw = max(0.0, plot_w - bx - m(inp.get("setback_right"), 1.0))
-        bh = max(0.0, plot_l - by - m(inp.get("setback_rear"), 1.0))
+        sizes = [ROOMS[t][2] + (depth - mins) * ROOMS[t][3] / weights for t in types]
+    v, out = 0.0, []
+    for t, s in zip(types, sizes):
+        out.append((t, v, v + s))
+        v += s
+    return out, mins > depth + 1e-9
 
-    rooms = []
-    for r in raw_rooms:
-        rx = m(r.get("x", 0))
-        ry = m(r.get("y", 0))
-        rw = m(r.get("width", 0))
-        rh = m(r.get("height", 0))
-        doors = [
-            {
-                "id": d.get("id", "D"),
-                "wall": d.get("wall", "south"),
-                "offset": m(d.get("offset", 0)),
-                "width": m(d.get("width", 0.9)),
-                "height": m(d.get("height", 2.1)),
-                "connects_to": d.get("connects_to", ""),
-            }
-            for d in (r.get("doors") or [])
-        ]
-        windows = [
-            {
-                "id": w.get("id", "W"),
-                "wall": w.get("wall", "north"),
-                "offset": m(w.get("offset", 0)),
-                "width": m(w.get("width", 1.2)),
-                "height": m(w.get("height", 1.2)),
-                "sill_height": m(w.get("sill_height", 0.9)),
-            }
-            for w in (r.get("windows") or [])
-        ]
-        rooms.append({
-            "id": str(r.get("id", "RM")),
-            "type": str(r.get("type", "room")),
-            "label": str(r.get("label") or r.get("type", "Room").replace("_", " ").title()),
-            "x": round(rx, 3),
-            "y": round(ry, 3),
-            "width": round(rw, 3),
-            "height": round(rh, 3),
-            "floor": int(r.get("floor", 1)),
-            "area": round(rw * rh, 2),
-            "doors": doors,
-            "windows": windows,
-        })
 
-    meta = {
-        "source_unit": unit,
-        "location": summary.get("location") or inp.get("location") or "Unspecified",
-        "weather": summary.get("weather") or inp.get("weather") or "unspecified",
-        "terrain": summary.get("terrain") or inp.get("terrain") or "flat",
-        "slope_angle_deg": summary.get("slope_angle_deg", inp.get("slope_angle_deg", 0)),
-        "facing": summary.get("facing") or inp.get("facing") or "north",
-        "plot_width": round(plot_w, 3),
-        "plot_length": round(plot_l, 3),
-        "bx": round(bx, 3),
-        "by": round(by, 3),
-        "bw": round(bw, 3),
-        "bh": round(bh, 3),
-        "total_floors": max((r["floor"] for r in rooms), default=1),
+def layout_local(inp, U, V, mirror, flip_public, flip_private):
+    """Rooms in local coords: u = left to right from the road, v = front to back."""
+    floors = program(inp)
+    n_cols = 2 if (U - 1.0) / 2 >= 2.1 else 1
+    corr = min(1.2, max(0.9, U * 0.12))
+    col_w = (U - corr) / n_cols
+    stair = min(3.0, V * 0.3) if inp["floors"] > 1 else 0.0
+    rooms, tight = [], False
+    for fi, types in enumerate(floors):
+        cols = split_columns(types, stair, n_cols)
+        for ci, col in enumerate(cols):
+            def order(t):
+                k = ROOMS[t][4]
+                if (flip_public and t in PUBLIC) or (flip_private and k >= 5):
+                    k = {True: 4, False: 16}[t in PUBLIC] - k
+                return k
+            col.sort(key=order)
+            u0 = 0.0 if ci == 0 else col_w + corr
+            placed, squeezed = stack(col, V - (stair if ci == 0 else 0.0))
+            tight |= squeezed
+            if ci == 0 and stair:
+                placed.append(("staircase", V - stair, V))
+            for t, v0, v1 in placed:
+                rooms.append({"type": t, "floor": fi + 1, "u0": u0, "u1": u0 + col_w,
+                              "v0": v0, "v1": v1, "col": ci})
+        rooms.append({"type": "corridor", "floor": fi + 1, "u0": col_w, "u1": col_w + corr,
+                      "v0": 0.0, "v1": V, "col": None})
+    if mirror:
+        for r in rooms:
+            r["u0"], r["u1"] = U - r["u1"], U - r["u0"]
+    return rooms, tight
+
+
+def envelope(inp):
+    """Buildable rectangle (x0, y0, x1, y1) in metres."""
+    k = FT_TO_M if inp["unit"] == "ft" else 1.0
+    f, r, le, ri = (inp[f"setback_{s}"] * k for s in ("front", "rear", "left", "right"))
+    sides = {  # west, south, east, north
+        "south": (le, f, ri, r), "north": (ri, r, le, f),
+        "east": (r, le, f, ri), "west": (f, ri, r, le),
+    }[inp["facing"]]
+    W, L = inp["plot_width"] * k, inp["plot_length"] * k
+    box = (sides[0], sides[1], W - sides[2], L - sides[3])
+    if box[2] - box[0] < 3 or box[3] - box[1] < 3:
+        raise ValueError("Setbacks leave less than 3 × 3 m to build on. Reduce them or enlarge the plot.")
+    return box
+
+
+def to_world(facing, box, u, v):
+    x0, y0, x1, y1 = box
+    return {"south": (x0 + u, y0 + v), "north": (x1 - u, y1 - v),
+            "east": (x1 - v, y0 + u), "west": (x0 + v, y1 - u)}[facing]
+
+
+def vastu_score(rooms, inp, box):
+    """Distance of kitchens from the south-east and master bedroom from the south-west."""
+    x0, y0, x1, _ = box
+    total = 0.0
+    for r in rooms:
+        target = {"kitchen": (x1, y0), "master_bedroom": (x0, y0)}.get(r["type"])
+        if target:
+            c = to_world(inp["facing"], box, (r["u0"] + r["u1"]) / 2, (r["v0"] + r["v1"]) / 2)
+            total += math.dist(c, target)
+    return total
+
+
+def openings(r, inp, U, V, k):
+    """Doors and windows as (kind, (u, v) start, (u, v) end, height, sill) in metres."""
+    out = []
+    u0, u1, v0, v1, t = r["u0"], r["u1"], r["v0"], r["v1"], r["type"]
+    wall_h = inp["wall_height"] * k
+    door_h = min(2.1, wall_h - 0.2)
+
+    def add(kind, side, width, height, sill=0.0):
+        along_u = side in ("front", "back")
+        a, b = (u0, u1) if along_u else (v0, v1)
+        width = min(width, (b - a) * 0.8)
+        s = (a + b - width) / 2
+        fixed = {"front": v0, "back": v1, "left": u0, "right": u1}[side]
+        p, q = ((s, fixed), (s + width, fixed)) if along_u else ((fixed, s), (fixed, s + width))
+        out.append((kind, p, q, height, sill))
+
+    if t == "corridor":
+        if r["floor"] == 1:
+            add("door", "front", 1.1, door_h)
+        return out
+    if t == "garage":
+        if v0 < 1e-6:
+            add("door", "front", 2.7, door_h)
+        return out
+    # the wall shared with the corridor
+    inner = "right" if (u0 < 1e-6 and u1 < U - 1e-6) else "left"
+    add("door", inner, 0.75 if t == "bathroom" else 0.9, door_h)
+    if t == "balcony":
+        return out
+
+    width = {"bathroom": 0.6, "staircase": 1.0}.get(t, 1.5)
+    width *= {"modern": 1.15, "traditional": 1.0, "minimalist": 0.95, "tropical": 1.25}[inp["architectural_style"]]
+    outer = []
+    if u0 < 1e-6:
+        outer.append("left")
+    if u1 > U - 1e-6:
+        outer.append("right")
+    if v0 < 1e-6:
+        outer.append("front")
+    if v1 > V - 1e-6:
+        outer.append("back")
+    for side in outer:
+        a = to_world(inp["facing"], (0, 0, U, V), 0, 0)
+        d = {"left": (-1, 0), "right": (1, 0), "front": (0, -1), "back": (0, 1)}[side]
+        b = to_world(inp["facing"], (0, 0, U, V), *d)
+        compass = {(1, 0): "east", (-1, 0): "west", (0, 1): "north", (0, -1): "south"}[
+            (round(b[0] - a[0]), round(b[1] - a[1]))]
+        factor = 1.0
+        if inp["weather"] == "hot" and compass == "west":
+            factor = 0.65
+        elif inp["weather"] == "cold":
+            factor = {"south": 1.25, "north": 0.7}.get(compass, 1.0)
+        elif inp["weather"] == "humid":
+            factor = 1.15
+        sill = 1.5 if t == "bathroom" else 0.9
+        add("window", side, width * factor, min(0.6 if t == "bathroom" else 1.2, wall_h - sill), sill)
+    return out
+
+
+def climate_notes(inp):
+    notes = {
+        "hot": "Hot: west windows are narrowed; add external shading and roof insulation.",
+        "humid": "Humid: windows are widened; keep opposite openings clear for cross-ventilation.",
+        "cold": "Cold: south windows are widened and north windows narrowed (northern hemisphere).",
+        "rainy": "Rainy: add window overhangs, roof drainage and a raised plinth.",
     }
-    return meta, rooms
+    return [notes[inp["weather"]]]
 
 
-def build_floor_svg(meta, floor_num, floor_rooms):
-    pw = meta["plot_width"]
-    pl = meta["plot_length"]
-    max_dim = max(pw, pl, 1.0)
-    minor_step, major_step = grid_steps(max_dim)
+def generate_layout(raw_inputs):
+    inp = read_inputs(raw_inputs)
+    unit = inp["unit"]
+    k = FT_TO_M if unit == "ft" else 1.0
+    box = envelope(inp)
+    ns = inp["facing"] in ("north", "south")
+    U = box[2] - box[0] if ns else box[3] - box[1]
+    V = box[3] - box[1] if ns else box[2] - box[0]
 
-    target_draw = 640.0
-    scale = max(12.0, min(68.0, min(target_draw / max(pw, 0.1), target_draw / max(pl, 0.1))))
-    draw_w = pw * scale
-    draw_h = pl * scale
+    flags = (False, True)
+    if inp["vastu_preference"]:
+        options = [layout_local(inp, U, V, a, b, c) for a in flags for b in flags for c in flags]
+        local, tight = min(options, key=lambda o: (o[1], vastu_score(o[0], inp, box)))
+    else:
+        local, tight = layout_local(inp, U, V, False, False, False)
 
-    pad_left = 82.0
-    pad_top = 112.0
-    pad_bottom = 92.0
-    gap_side = 36.0
-    sidebar_w = 344.0
-    pad_right = 28.0
+    def q(metres):
+        return round(metres / k, 3)
 
-    svg_w = int(math.ceil(pad_left + draw_w + gap_side + sidebar_w + pad_right))
-    rows_needed_h = 175 + len(floor_rooms) * 32 + 175
-    svg_h = int(math.ceil(max(pad_top + draw_h + pad_bottom, rows_needed_h)))
-
-    def sx(x_m):
-        return pad_left + x_m * scale
-
-    def sy(y_m):
-        return pad_top + (pl - y_m) * scale
-
-    def line(x1, y1, x2, y2, stroke="#cbd5e1", sw=1.0, dash=None, opacity=None):
-        extra = ""
-        if dash:
-            extra += f' stroke-dasharray="{dash}"'
-        if opacity is not None:
-            extra += f' opacity="{opacity}"'
-        return f'<line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}" stroke="{stroke}" stroke-width="{sw}"{extra} />'
-
-    def esc(val):
-        return html.escape(str(val))
-
-    parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_w}" height="{svg_h}" viewBox="0 0 {svg_w} {svg_h}" font-family="Inter, DejaVu Sans, Liberation Sans, Arial, sans-serif">',
-        '<defs>',
-        '  <pattern id="plotHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">',
-        '    <line x1="0" y1="0" x2="0" y2="8" stroke="#e2e8f0" stroke-width="1.2" />',
-        '  </pattern>',
-        '</defs>',
-        f'<rect x="0" y="0" width="{svg_w}" height="{svg_h}" fill="#f8fafc" />',
-        f'<rect x="0" y="0" width="{svg_w}" height="68" fill="#0f172a" />',
-        f'<text x="26" y="30" fill="#f8fafc" font-size="20" font-weight="700">Habitat Studio — 2D Top-View Floor Plan (Floor {floor_num} of {meta["total_floors"]})</text>',
-        (
-            f'<text x="26" y="51" fill="#94a3b8" font-size="12">'
-            f'Plot: {fmt_m(pw)} × {fmt_m(pl)} m ({fmt_m(pw * pl, 1)} m²)  |  '
-            f'Facing: {esc(meta["facing"].title())}  |  '
-            f'Terrain: {esc(meta["terrain"].title())}'
-            + (f' ({fmt_m(meta["slope_angle_deg"], 1)}°)' if meta["terrain"] == "sloped" else "")
-            + f'  |  Climate: {esc(meta["weather"].title())}  |  '
-            f'Coordinates in Meters (m)'
-            + (f' [converted from {meta["source_unit"]}]' if meta["source_unit"] != "m" else "")
-            + '</text>'
-        ),
-        f'<rect x="{pad_left:.2f}" y="{pad_top:.2f}" width="{draw_w:.2f}" height="{draw_h:.2f}" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2" />',
-        f'<rect x="{pad_left:.2f}" y="{pad_top:.2f}" width="{draw_w:.2f}" height="{draw_h:.2f}" fill="url(#plotHatch)" opacity="0.6" />',
-    ]
-
-    eps = 1e-6
-    x = 0.0
-    while x <= pw + eps:
-        xx = sx(min(x, pw))
-        is_major = abs((x / major_step) - round(x / major_step)) < 1e-4
-        parts.append(line(xx, pad_top, xx, pad_top + draw_h, stroke="#cbd5e1" if is_major else "#e2e8f0", sw=1.0 if is_major else 0.5))
-        if is_major:
-            lbl = fmt_m(x, 1)
-            parts.append(f'<text x="{xx:.2f}" y="{pad_top + draw_h + 18:.2f}" text-anchor="middle" fill="#334155" font-size="10.5" font-weight="600">{lbl}m</text>')
-            parts.append(f'<text x="{xx:.2f}" y="{pad_top - 8:.2f}" text-anchor="middle" fill="#64748b" font-size="9.5">{lbl}m</text>')
-            parts.append(line(xx, pad_top + draw_h, xx, pad_top + draw_h + 5, stroke="#475569", sw=1.1))
-            parts.append(line(xx, pad_top - 4, xx, pad_top, stroke="#64748b", sw=0.9))
-        x += minor_step
-    if abs((pw / major_step) - round(pw / major_step)) >= 1e-4:
-        xx = sx(pw)
-        parts.append(f'<text x="{xx:.2f}" y="{pad_top + draw_h + 32:.2f}" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="700">{fmt_m(pw)}m</text>')
-
-    y = 0.0
-    while y <= pl + eps:
-        yy = sy(min(y, pl))
-        is_major = abs((y / major_step) - round(y / major_step)) < 1e-4
-        parts.append(line(pad_left, yy, pad_left + draw_w, yy, stroke="#cbd5e1" if is_major else "#e2e8f0", sw=1.0 if is_major else 0.5))
-        if is_major:
-            lbl = fmt_m(y, 1)
-            parts.append(f'<text x="{pad_left - 9:.2f}" y="{yy + 3.5:.2f}" text-anchor="end" fill="#334155" font-size="10.5" font-weight="600">{lbl}m</text>')
-            parts.append(line(pad_left - 5, yy, pad_left, yy, stroke="#475569", sw=1.1))
-        y += minor_step
-    if abs((pl / major_step) - round(pl / major_step)) >= 1e-4:
-        yy = sy(pl)
-        parts.append(f'<text x="{pad_left - 9:.2f}" y="{yy - 7:.2f}" text-anchor="end" fill="#0f172a" font-size="9.5" font-weight="700">{fmt_m(pl)}m</text>')
-
-    parts.append(
-        f'<rect x="{pad_left:.2f}" y="{pad_top:.2f}" width="{draw_w:.2f}" height="{draw_h:.2f}" '
-        f'fill="none" stroke="#0f172a" stroke-width="2" stroke-dasharray="8,5" />'
-    )
-
-    bx, by, bw, bh = meta["bx"], meta["by"], meta["bw"], meta["bh"]
-    parts.append(
-        f'<rect x="{sx(bx):.2f}" y="{sy(by + bh):.2f}" width="{bw * scale:.2f}" height="{bh * scale:.2f}" '
-        f'fill="#ffffff" stroke="#475569" stroke-width="1.2" />'
-    )
-
-    parts.append(
-        f'<text x="{pad_left + draw_w / 2:.2f}" y="{pad_top + draw_h + 50:.2f}" '
-        f'text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">X Coordinate (meters) — East →</text>'
-    )
-    axis_y_cx = 22.0
-    axis_y_cy = pad_top + draw_h / 2
-    parts.append(
-        f'<text x="{axis_y_cx:.2f}" y="{axis_y_cy:.2f}" text-anchor="middle" fill="#0f172a" font-size="12" '
-        f'font-weight="700" transform="rotate(-90 {axis_y_cx:.2f} {axis_y_cy:.2f})">Y Coordinate (meters) — North →</text>'
-    )
-
-    for r in floor_rooms:
-        fill, stroke = ROOM_COLORS.get(r["type"], DEFAULT_COLOR)
-        rx = sx(r["x"])
-        ry = sy(r["y"] + r["height"])
-        rw_px = r["width"] * scale
-        rh_px = r["height"] * scale
-        parts.append(
-            f'<rect x="{rx:.2f}" y="{ry:.2f}" width="{rw_px:.2f}" height="{rh_px:.2f}" '
-            f'fill="{fill}" stroke="#1e293b" stroke-width="2.2" />'
-        )
-        if rw_px > 10 and rh_px > 10:
-            parts.append(
-                f'<rect x="{rx + 2:.2f}" y="{ry + 2:.2f}" width="{rw_px - 4:.2f}" height="{rh_px - 4:.2f}" '
-                f'fill="none" stroke="{stroke}" stroke-width="0.9" opacity="0.55" />'
-            )
-
-    for r in floor_rooms:
-        for d in r["doors"]:
-            wall = d["wall"]
-            off = max(0.0, float(d["offset"]))
-            dw_m = max(0.2, float(d["width"]))
-            rad_px = min(dw_m * scale, r["width"] * scale * 0.72, r["height"] * scale * 0.72)
-
-            if wall == "south":
-                hx, hy = sx(r["x"] + off), sy(r["y"])
-                ex, ey = sx(r["x"] + off + dw_m), sy(r["y"])
-                ox, oy = hx, hy - rad_px
-                parts.append(line(hx, hy, ex, ey, stroke="#ffffff", sw=4.2))
-                parts.append(line(hx, hy, ox, oy, stroke="#b45309", sw=1.8))
-                parts.append(f'<path d="M {hx + rad_px:.2f} {hy:.2f} A {rad_px:.2f} {rad_px:.2f} 0 0 0 {ox:.2f} {oy:.2f}" fill="none" stroke="#b45309" stroke-width="1.1" stroke-dasharray="3,2" />')
-            elif wall == "north":
-                hx, hy = sx(r["x"] + off), sy(r["y"] + r["height"])
-                ex, ey = sx(r["x"] + off + dw_m), sy(r["y"] + r["height"])
-                ox, oy = hx, hy + rad_px
-                parts.append(line(hx, hy, ex, ey, stroke="#ffffff", sw=4.2))
-                parts.append(line(hx, hy, ox, oy, stroke="#b45309", sw=1.8))
-                parts.append(f'<path d="M {hx + rad_px:.2f} {hy:.2f} A {rad_px:.2f} {rad_px:.2f} 0 0 1 {ox:.2f} {oy:.2f}" fill="none" stroke="#b45309" stroke-width="1.1" stroke-dasharray="3,2" />')
-            elif wall == "west":
-                hx, hy = sx(r["x"]), sy(r["y"] + off)
-                ex, ey = sx(r["x"]), sy(r["y"] + off + dw_m)
-                ox, oy = hx + rad_px, hy
-                parts.append(line(hx, hy, ex, ey, stroke="#ffffff", sw=4.2))
-                parts.append(line(hx, hy, ox, oy, stroke="#b45309", sw=1.8))
-                parts.append(f'<path d="M {hx:.2f} {hy - rad_px:.2f} A {rad_px:.2f} {rad_px:.2f} 0 0 1 {ox:.2f} {oy:.2f}" fill="none" stroke="#b45309" stroke-width="1.1" stroke-dasharray="3,2" />')
-            elif wall == "east":
-                hx, hy = sx(r["x"] + r["width"]), sy(r["y"] + off)
-                ex, ey = sx(r["x"] + r["width"]), sy(r["y"] + off + dw_m)
-                ox, oy = hx - rad_px, hy
-                parts.append(line(hx, hy, ex, ey, stroke="#ffffff", sw=4.2))
-                parts.append(line(hx, hy, ox, oy, stroke="#b45309", sw=1.8))
-                parts.append(f'<path d="M {hx:.2f} {hy - rad_px:.2f} A {rad_px:.2f} {rad_px:.2f} 0 0 0 {ox:.2f} {oy:.2f}" fill="none" stroke="#b45309" stroke-width="1.1" stroke-dasharray="3,2" />')
-
-    for r in floor_rooms:
-        for w in r["windows"]:
-            wall = w["wall"]
-            off = max(0.0, float(w["offset"]))
-            ww_m = max(0.2, float(w["width"]))
-            if wall in ("south", "north"):
-                wy = sy(r["y"]) if wall == "south" else sy(r["y"] + r["height"])
-                x1, x2 = sx(r["x"] + off), sx(r["x"] + off + ww_m)
-                parts.append(f'<rect x="{x1:.2f}" y="{wy - 3:.2f}" width="{max(1.0, x2 - x1):.2f}" height="6" fill="#38bdf8" stroke="#0369a1" stroke-width="1.1" />')
-                parts.append(line(x1, wy, x2, wy, stroke="#e0f2fe", sw=1.1))
+    rooms, counts, small = [], {}, []
+    local.sort(key=lambda r: (r["floor"], r["v0"], r["u0"]))
+    for n, r in enumerate(local, 1):
+        t = r["type"]
+        counts[t] = counts.get(t, 0) + 1
+        a = to_world(inp["facing"], box, r["u0"], r["v0"])
+        b = to_world(inp["facing"], box, r["u1"], r["v1"])
+        x0, x1 = sorted((q(a[0]), q(b[0])))
+        y0, y1 = sorted((q(a[1]), q(b[1])))
+        label = ROOMS[t][0]
+        if t not in ("corridor", "staircase", "master_bedroom", "dining", "study", "balcony"):
+            label += f" {counts[t]}"
+        room = {"id": f"R{n:02d}", "type": t, "label": label, "floor": r["floor"],
+                "x": x0, "y": y0, "width": round(x1 - x0, 3), "height": round(y1 - y0, 3),
+                "doors": [], "windows": []}
+        room["area"] = round(room["width"] * room["height"], 2)
+        for kind, p, s, height, sill in openings(r, inp, U, V, k):
+            p, s = to_world(inp["facing"], box, *p), to_world(inp["facing"], box, *s)
+            horizontal = abs(p[1] - s[1]) < 1e-6
+            axis = 0 if horizontal else 1
+            fixed = q(p[1 - axis])
+            if horizontal:
+                wall = "south" if abs(fixed - y0) < abs(fixed - y1) else "north"
             else:
-                wx = sx(r["x"]) if wall == "west" else sx(r["x"] + r["width"])
-                y1, y2 = sy(r["y"] + off + ww_m), sy(r["y"] + off)
-                parts.append(f'<rect x="{wx - 3:.2f}" y="{y1:.2f}" width="6" height="{max(1.0, y2 - y1):.2f}" fill="#38bdf8" stroke="#0369a1" stroke-width="1.1" />')
-                parts.append(line(wx, y1, wx, y2, stroke="#e0f2fe", sw=1.1))
+                wall = "west" if abs(fixed - x0) < abs(fixed - x1) else "east"
+            start, end = sorted((q(p[axis]), q(s[axis])))
+            items = room[kind + "s"]
+            item = {"id": f"{room['id']}-{kind[0].upper()}{len(items) + 1}", "wall": wall,
+                    "offset": round(start - (x0 if horizontal else y0), 3),
+                    "width": round(end - start, 3), "height": q(height)}
+            if kind == "door":
+                item["connects_to"] = "outside" if t in ("corridor", "garage") else "corridor"
+            else:
+                item["sill_height"] = q(sill)
+            items.append(item)
+        short, long_ = sorted((r["u1"] - r["u0"], r["v1"] - r["v0"]))
+        need = {"garage": (2.4, 4.5), "bathroom": (1.2, 1.8), "balcony": (1.0, 2.0),
+                "corridor": (0.9, 3.0)}.get(t, (2.1, 2.4))
+        if short < need[0] - 0.01 or long_ < need[1] - 0.01:
+            small.append(label)
+        rooms.append(room)
 
-    for r in floor_rooms:
-        _, stroke = ROOM_COLORS.get(r["type"], DEFAULT_COLOR)
-        rx = sx(r["x"])
-        ry = sy(r["y"] + r["height"])
-        rw_px = r["width"] * scale
-        rh_px = r["height"] * scale
-        cx = rx + rw_px / 2
-        cy = ry + rh_px / 2
+    warnings = []
+    if tight:
+        warnings.append("The requested rooms do not fit at comfortable sizes, so some were shrunk. "
+                        "Add a floor, enlarge the plot or remove rooms.")
+    if small:
+        warnings.append("Below practical minimum size: " + ", ".join(small) + ".")
+    if inp["parking_spaces"] and any(r["type"] == "garage" and not r["doors"] for r in rooms):
+        warnings.append("Some parking spaces are tandem (one behind another).")
+    for f in range(1, inp["floors"] + 1):
+        if all(r["type"] in ("corridor", "staircase") for r in rooms if r["floor"] == f):
+            warnings.append(f"Floor {f} has no rooms: there are more floors than the rooms need.")
+    if inp["terrain"] == "sloped":
+        depth = inp["plot_length"] if ns else inp["plot_width"]
+        rise = depth * math.tan(math.radians(inp["slope_angle_deg"]))
+        warnings.append(f"A {inp['slope_angle_deg']:g}° slope is about {rise:.1f} {unit} of level change "
+                        "front to back; the plan is drawn flat and needs a site-specific foundation design.")
+    if inp["vastu_preference"]:
+        x_mid, y_mid = (box[0] + box[2]) / 2 / k, (box[1] + box[3]) / 2 / k
+        for t, east, name in (("kitchen", True, "south-east"), ("master_bedroom", False, "south-west")):
+            hits = [r for r in rooms if r["type"] == t]
+            if not any((r["x"] + r["width"] / 2 > x_mid) == east and r["y"] + r["height"] / 2 < y_mid for r in hits):
+                warnings.append(f"Vastu: could not place the {ROOMS[t][0].lower()} in the {name}.")
+    if inp["user_notes"]:
+        warnings.append("User notes are saved but not yet applied to the layout.")
 
-        sw_x, sw_y = sx(r["x"]), sy(r["y"])
-        parts.append(f'<circle cx="{sw_x:.2f}" cy="{sw_y:.2f}" r="2.7" fill="#0f172a" />')
-        if rw_px >= 68 and rh_px >= 42:
-            parts.append(f'<text x="{sw_x + 4:.2f}" y="{sw_y - 5:.2f}" fill="#334155" font-size="8.2" font-family="monospace">({fmt_m(r["x"])},{fmt_m(r["y"])})</text>')
+    summary = {key: inp[key] for key in ("unit", "plot_width", "plot_length", "facing", "location",
+                                         "terrain", "slope_angle_deg", "weather", "architectural_style",
+                                         "floors", "wall_height")}
+    summary.update(room_count=len(rooms), total_area=round(sum(r["area"] for r in rooms), 2))
+    return {"input": inp, "summary": summary, "rooms": rooms,
+            "warnings": warnings, "climate_notes": climate_notes(inp)}
 
-        title_fs = max(8.0, min(11.5, rw_px / 11.5))
-        sub_fs = max(7.5, min(9.5, rw_px / 13.5))
-        if rw_px >= 58 and rh_px >= 58:
-            parts.append(f'<text x="{cx:.2f}" y="{cy - 10:.2f}" text-anchor="middle" fill="#0f172a" font-size="{title_fs:.1f}" font-weight="700">{esc(r["label"])}</text>')
-            parts.append(f'<text x="{cx:.2f}" y="{cy + 4:.2f}" text-anchor="middle" fill="{stroke}" font-size="{sub_fs:.1f}" font-weight="600">{fmt_m(r["width"])}×{fmt_m(r["height"])} m</text>')
-            parts.append(f'<text x="{cx:.2f}" y="{cy + 17:.2f}" text-anchor="middle" fill="#334155" font-size="{max(7.2, sub_fs - 0.5):.1f}">{fmt_m(r["area"], 1)} m²</text>')
-        elif rw_px >= 44 and rh_px >= 34:
-            parts.append(f'<text x="{cx:.2f}" y="{cy - 2:.2f}" text-anchor="middle" fill="#0f172a" font-size="8.3" font-weight="700">{esc(r["id"])}</text>')
-            parts.append(f'<text x="{cx:.2f}" y="{cy + 9:.2f}" text-anchor="middle" fill="{stroke}" font-size="7.7">{fmt_m(r["width"])}×{fmt_m(r["height"])}m</text>')
+
+# ---------------------------------------------------------------- validation
+def validate_layout(data):
+    """Compare the rooms with the inputs. An empty list means they match."""
+    inp = read_inputs(data.get("input") or data)
+    rooms = data.get("rooms") or []
+    problems = []
+
+    def count(*types):
+        return sum(r.get("type") in types for r in rooms)
+
+    for name, got, want in (
+        ("bedrooms", count("bedroom", "master_bedroom"), inp["bedrooms"]),
+        ("bathrooms", count("bathroom"), inp["bathrooms"]),
+        ("living rooms", count("living_room"), inp["living_rooms"]),
+        ("kitchens", count("kitchen"), inp["kitchens"]),
+        ("parking spaces", count("garage"), inp["parking_spaces"]),
+        ("dining rooms", count("dining"), int(inp["dining_room"])),
+        ("balconies", count("balcony"), int(inp["has_balcony"])),
+        ("study rooms", count("study"), int(inp["study_room"])),
+        ("floors", len({r.get("floor", 1) for r in rooms}), inp["floors"]),
+    ):
+        if got != want:
+            problems.append(f"{name}: asked for {want}, layout has {got}")
+    eps = 0.02
+    for i, a in enumerate(rooms):
+        if (a["x"] < -eps or a["y"] < -eps or a["x"] + a["width"] > inp["plot_width"] + eps
+                or a["y"] + a["height"] > inp["plot_length"] + eps):
+            problems.append(f"{a.get('id')} is outside the plot")
+        for b in rooms[i + 1:]:
+            if (a.get("floor", 1) == b.get("floor", 1)
+                    and min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"]) > eps
+                    and min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"]) > eps):
+                problems.append(f"{a.get('id')} overlaps {b.get('id')}")
+    return problems
+
+
+# ---------------------------------------------------------------- drawing
+def opening_points(r, o):
+    """World coords of an opening's two ends, and the direction into the room."""
+    x, y, w, h, off, wid = r["x"], r["y"], r["width"], r["height"], o["offset"], o["width"]
+    return {
+        "south": ((x + off, y), (x + off + wid, y), (0, 1)),
+        "north": ((x + off, y + h), (x + off + wid, y + h), (0, -1)),
+        "west": ((x, y + off), (x, y + off + wid), (1, 0)),
+        "east": ((x + w, y + off), (x + w, y + off + wid), (-1, 0)),
+    }[o["wall"]]
+
+
+def build_floor_svg(data, floor):
+    inp, unit = data["input"], data["input"]["unit"]
+    pw, pl = inp["plot_width"], inp["plot_length"]
+    rooms = [r for r in data["rooms"] if r["floor"] == floor]
+    scale = 640 / max(pw, pl)
+    left, top = 60, 100
+    side_x = left + pw * scale + 40
+    k = FT_TO_M if unit == "ft" else 1.0
+
+    def pt(x, y):
+        return left + x * scale, top + (pl - y) * scale
+
+    def text(x, y, s, size=11, anchor="start", weight=400):
+        return (f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size:.1f}" text-anchor="{anchor}" '
+                f'font-weight="{weight}" fill="#0f172a">{html.escape(str(s))}</text>')
+
+    def line(a, b, color, width, dash=""):
+        return (f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" '
+                f'stroke="{color}" stroke-width="{width}" stroke-dasharray="{dash}"/>')
+
+    def rect(x, y, w, h, fill, stroke="#1e293b", width=2, dash=""):
+        px, py = pt(x, y + h)
+        return (f'<rect x="{px:.1f}" y="{py:.1f}" width="{w * scale:.1f}" height="{h * scale:.1f}" '
+                f'fill="{fill}" stroke="{stroke}" stroke-width="{width}" stroke-dasharray="{dash}"/>')
+
+    info = [
+        f"Plot: {pw:g} × {pl:g} {unit}, facing {inp['facing']}",
+        f"Location: {inp['location'] or 'not given'}",
+        f"Terrain: {inp['terrain']} ({inp['slope_angle_deg']:g}°), climate: {inp['weather']}",
+        f"Style: {inp['architectural_style']}, wall height {inp['wall_height']:g} {unit}",
+        f"Setbacks F/R/L/R: {inp['setback_front']:g} / {inp['setback_rear']:g} / "
+        f"{inp['setback_left']:g} / {inp['setback_right']:g} {unit}",
+    ]
+    table_y = top + 40 + len(info) * 17
+    width = int(side_x + 470)
+    height = int(max(top + pl * scale + 70, table_y + len(rooms) * 18 + 60))
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+         f'viewBox="0 0 {width} {height}" font-family="Arial, sans-serif">',
+         f'<rect width="{width}" height="{height}" fill="#f8fafc"/>',
+         text(left, 34, f"Pyxelplot: Floor {floor} of {inp['floors']}", 20, weight=700),
+         text(left, 56, f"All dimensions in {unit}. Dashed line is the plot boundary. North is up.", 12),
+         rect(0, 0, pw, pl, "#ffffff", "#0f172a", 1.5, "8,5")]
+
+    step = next((n for n in (1, 2, 5, 10, 20, 50, 100) if max(pw, pl) / n <= 16), 200)
+    for i in range(int(pw // step) + 1):
+        x = i * step
+        s.append(line(pt(x, 0), pt(x, pl), "#e2e8f0", 1))
+        s.append(text(pt(x, 0)[0], pt(x, 0)[1] + 18, f"{x:g}", anchor="middle"))
+    for i in range(int(pl // step) + 1):
+        y = i * step
+        s.append(line(pt(0, y), pt(pw, y), "#e2e8f0", 1))
+        s.append(text(left - 8, pt(0, y)[1] + 4, f"{y:g}", anchor="end"))
+
+    for r in rooms:
+        fill = ROOMS.get(r["type"], ("", "#f1f5f9"))[1]
+        s.append(rect(r["x"], r["y"], r["width"], r["height"], fill))
+    for r in rooms:
+        for d in r["doors"]:
+            a, b, n = opening_points(r, d)
+            h, e = pt(*a), pt(*b)
+            s.append(line(h, e, "#ffffff", 4))
+            if d["width"] * k > 1.5:  # garage door: no swing
+                s.append(line(h, e, "#b45309", 2, "6,4"))
+                continue
+            tip = pt(a[0] + n[0] * d["width"], a[1] + n[1] * d["width"])
+            rad = d["width"] * scale
+            sweep = int((e[0] - h[0]) * (tip[1] - h[1]) - (e[1] - h[1]) * (tip[0] - h[0]) > 0)
+            s.append(line(h, tip, "#b45309", 1.6))
+            s.append(f'<path d="M {e[0]:.1f} {e[1]:.1f} A {rad:.1f} {rad:.1f} 0 0 {sweep} '
+                     f'{tip[0]:.1f} {tip[1]:.1f}" fill="none" stroke="#b45309" stroke-dasharray="3,2"/>')
+        for w in r["windows"]:
+            a, b, _ = opening_points(r, w)
+            s.append(line(pt(*a), pt(*b), "#0284c7", 5))
+    for r in rooms:
+        cx, cy = pt(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+        w_px, h_px = r["width"] * scale, r["height"] * scale
+        if r["type"] != "corridor" and w_px >= 60 and h_px >= 36:
+            size = max(7.5, min(12, w_px / 11))
+            s.append(text(cx, cy - 3, r["label"], size, "middle", 700))
+            s.append(text(cx, cy + 11, f"{r['width']:.1f} × {r['height']:.1f} {unit}", size - 1, "middle"))
         else:
-            parts.append(f'<text x="{cx:.2f}" y="{cy + 3:.2f}" text-anchor="middle" fill="#0f172a" font-size="7.5" font-weight="700">{esc(r["id"])}</text>')
+            s.append(text(cx, cy + 3, r["id"], 9, "middle"))
 
-    ox0, oy0 = sx(0), sy(0)
-    parts.append(f'<circle cx="{ox0:.2f}" cy="{oy0:.2f}" r="4.5" fill="#dc2626" />')
-    parts.append(f'<text x="{ox0 - 9:.2f}" y="{oy0 + 18:.2f}" text-anchor="end" fill="#b91c1c" font-size="9.2" font-weight="700">(0,0)</text>')
-
-    sb_y = pad_top + draw_h + 70
-    sb_m = 2.0 if max_dim <= 20 else (5.0 if max_dim <= 50 else 10.0)
-    sb_px = sb_m * scale
-    parts.append(line(pad_left, sb_y, pad_left + sb_px, sb_y, stroke="#0f172a", sw=3.2))
-    parts.append(line(pad_left, sb_y - 5, pad_left, sb_y + 5, stroke="#0f172a", sw=1.8))
-    parts.append(line(pad_left + sb_px, sb_y - 5, pad_left + sb_px, sb_y + 5, stroke="#0f172a", sw=1.8))
-    parts.append(f'<text x="{pad_left + sb_px + 8:.2f}" y="{sb_y + 4:.2f}" fill="#0f172a" font-size="10.5" font-weight="600">{fmt_m(sb_m)} meters</text>')
-
-    sb_x = pad_left + draw_w + gap_side
-    parts.append(f'<rect x="{sb_x:.2f}" y="{pad_top:.2f}" width="{sidebar_w:.2f}" height="{svg_h - pad_top - 24:.2f}" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />')
-
-    nx, ny = sb_x + sidebar_w - 40, pad_top + 42
-    parts.append(f'<circle cx="{nx:.2f}" cy="{ny:.2f}" r="22" fill="#f1f5f9" stroke="#334155" stroke-width="1.2" />')
-    parts.append(f'<polygon points="{nx:.2f},{ny - 15:.2f} {nx - 6:.2f},{ny + 6:.2f} {nx:.2f},{ny + 2:.2f}" fill="#0f172a" />')
-    parts.append(f'<polygon points="{nx:.2f},{ny - 15:.2f} {nx + 6:.2f},{ny + 6:.2f} {nx:.2f},{ny + 2:.2f}" fill="#94a3b8" />')
-    parts.append(f'<text x="{nx:.2f}" y="{ny - 17:.2f}" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="800">N</text>')
-
-    ly = pad_top + 26
-    parts.append(f'<text x="{sb_x + 14:.2f}" y="{ly:.2f}" fill="#0f172a" font-size="12" font-weight="700">Symbol Legend</text>')
-    parts.append(line(sb_x + 14, ly + 17, sb_x + 38, ly + 17, stroke="#0f172a", sw=1.8, dash="6,3"))
-    parts.append(f'<text x="{sb_x + 45:.2f}" y="{ly + 21:.2f}" fill="#334155" font-size="10">Plot Boundary (setback hatched)</text>')
-    parts.append(line(sb_x + 14, ly + 35, sb_x + 38, ly + 35, stroke="#b45309", sw=2.0))
-    parts.append(f'<text x="{sb_x + 45:.2f}" y="{ly + 39:.2f}" fill="#334155" font-size="10">Door &amp; Swing Arc</text>')
-    parts.append(f'<rect x="{sb_x + 14:.2f}" y="{ly + 49:.2f}" width="24" height="6" fill="#38bdf8" stroke="#0369a1" stroke-width="1" />')
-    parts.append(f'<text x="{sb_x + 45:.2f}" y="{ly + 56:.2f}" fill="#334155" font-size="10">Window (exterior wall)</text>')
-    parts.append(f'<circle cx="{sb_x + 26:.2f}" cy="{ly + 71:.2f}" r="3.2" fill="#0f172a" />')
-    parts.append(f'<text x="{sb_x + 45:.2f}" y="{ly + 75:.2f}" fill="#334155" font-size="10">Room Origin Corner (x, y) in m</text>')
-
-    ty = pad_top + 126
-    parts.append(line(sb_x + 12, ty - 14, sb_x + sidebar_w - 12, ty - 14, stroke="#e2e8f0", sw=1.0))
-    parts.append(f'<text x="{sb_x + 14:.2f}" y="{ty + 2:.2f}" fill="#0f172a" font-size="12" font-weight="700">Floor {floor_num} Room Schedule (meters)</text>')
-    hy_hdr = ty + 24
-    parts.append(f'<rect x="{sb_x + 10:.2f}" y="{hy_hdr - 14:.2f}" width="{sidebar_w - 20:.2f}" height="20" fill="#e2e8f0" rx="3" />')
-    parts.append(f'<text x="{sb_x + 16:.2f}" y="{hy_hdr:.2f}" fill="#0f172a" font-size="9.2" font-weight="700">Room</text>')
-    parts.append(f'<text x="{sb_x + 148:.2f}" y="{hy_hdr:.2f}" fill="#0f172a" font-size="9.2" font-weight="700">(x, y) m</text>')
-    parts.append(f'<text x="{sb_x + 228:.2f}" y="{hy_hdr:.2f}" fill="#0f172a" font-size="9.2" font-weight="700">W × H m</text>')
-    parts.append(f'<text x="{sb_x + 326:.2f}" y="{hy_hdr:.2f}" text-anchor="end" fill="#0f172a" font-size="9.2" font-weight="700">Area</text>')
-
-    row_y = hy_hdr + 22
-    total_area = 0.0
-    for idx, r in enumerate(floor_rooms):
-        total_area += r["area"]
-        fill, stroke = ROOM_COLORS.get(r["type"], DEFAULT_COLOR)
-        if idx % 2 == 1:
-            parts.append(f'<rect x="{sb_x + 10:.2f}" y="{row_y - 14:.2f}" width="{sidebar_w - 20:.2f}" height="29" fill="#f8fafc" />')
-        parts.append(f'<rect x="{sb_x + 15:.2f}" y="{row_y - 8:.2f}" width="8" height="8" rx="1.5" fill="{fill}" stroke="{stroke}" stroke-width="1.2" />')
-        short_name = r["label"] if len(r["label"]) <= 18 else r["label"][:17] + "…"
-        parts.append(f'<text x="{sb_x + 28:.2f}" y="{row_y - 1:.2f}" fill="#0f172a" font-size="9.3" font-weight="600">{esc(short_name)}</text>')
-        parts.append(f'<text x="{sb_x + 28:.2f}" y="{row_y + 10:.2f}" fill="#64748b" font-size="7.8" font-family="monospace">{esc(r["id"])}  D:{len(r["doors"])} W:{len(r["windows"])}</text>')
-        parts.append(f'<text x="{sb_x + 148:.2f}" y="{row_y + 3:.2f}" fill="#334155" font-size="8.8" font-family="monospace">({fmt_m(r["x"])},{fmt_m(r["y"])})</text>')
-        parts.append(f'<text x="{sb_x + 228:.2f}" y="{row_y + 3:.2f}" fill="#334155" font-size="8.8" font-family="monospace">{fmt_m(r["width"])}×{fmt_m(r["height"])}</text>')
-        parts.append(f'<text x="{sb_x + 326:.2f}" y="{row_y + 3:.2f}" text-anchor="end" fill="#0f172a" font-size="8.8" font-weight="600">{fmt_m(r["area"], 1)}m²</text>')
-        row_y += 31
-
-    parts.append(line(sb_x + 12, row_y - 10, sb_x + sidebar_w - 12, row_y - 10, stroke="#94a3b8", sw=1.1))
-    parts.append(f'<text x="{sb_x + 16:.2f}" y="{row_y + 8:.2f}" fill="#0f172a" font-size="10" font-weight="700">Floor {floor_num} Total Built Area</text>')
-    parts.append(f'<text x="{sb_x + 326:.2f}" y="{row_y + 8:.2f}" text-anchor="end" fill="#0f172a" font-size="10" font-weight="700">{fmt_m(total_area, 2)} m²</text>')
-
-    parts.append('</svg>')
-    return "\n".join(parts)
+    for i, row in enumerate(info):
+        s.append(text(side_x, top + 12 + i * 17, row, 12))
+    cols = (0, 36, 150, 200, 250, 305, 360, 415, 445)
+    heads = ("ID", "Room", "X", "Y", "Width", "Height", "Area", "Doors", "Win")
+    s += [text(side_x + c, table_y, h, weight=700) for c, h in zip(cols, heads)]
+    for i, r in enumerate(rooms, 1):
+        vals = (r["id"], r["label"], f"{r['x']:.2f}", f"{r['y']:.2f}", f"{r['width']:.2f}",
+                f"{r['height']:.2f}", f"{r['area']:.1f}", len(r["doors"]), len(r["windows"]))
+        s += [text(side_x + c, table_y + i * 18, v) for c, v in zip(cols, vals)]
+    total = sum(r["area"] for r in rooms)
+    s.append(text(side_x, table_y + (len(rooms) + 1) * 18 + 8, f"Floor area: {total:.1f} {unit}²", 12, weight=700))
+    s.append("</svg>")
+    return "\n".join(s)
 
 
-def try_render_png(meta, floor_num, floor_rooms, png_path):
+def render_png(data, floor, path):
     try:
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-        import matplotlib.patches as patches
+        from matplotlib.patches import Rectangle
     except ImportError:
         return False
-
-    pw, pl = meta["plot_width"], meta["plot_length"]
-    _, major_step = grid_steps(max(pw, pl, 1.0))
-
-    fig, ax = plt.subplots(figsize=(9, max(6.0, min(11.0, 9.0 * pl / max(pw, 1.0)))))
-    ax.set_facecolor("#ffffff")
-    fig.patch.set_facecolor("#f8fafc")
-
-    ax.add_patch(patches.Rectangle((0, 0), pw, pl, fill=True, facecolor="#f1f5f9", edgecolor="#0f172a", linewidth=1.8, linestyle="--", hatch="///", alpha=0.45))
-
-    for r in floor_rooms:
-        fill, stroke = ROOM_COLORS.get(r["type"], DEFAULT_COLOR)
-        ax.add_patch(patches.Rectangle((r["x"], r["y"]), r["width"], r["height"], facecolor=fill, edgecolor="#1e293b", linewidth=1.8, zorder=3))
-        ax.add_patch(patches.Rectangle((r["x"], r["y"]), r["width"], r["height"], facecolor="none", edgecolor=stroke, linewidth=0.7, alpha=0.6, zorder=4))
-        cx, cy = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
-        ax.text(cx, cy, f"{r['label']}\n{fmt_m(r['width'])}×{fmt_m(r['height'])} m\n({fmt_m(r['area'],1)} m²)", ha="center", va="center", fontsize=7.5, color="#0f172a", fontweight="bold", zorder=6)
-        ax.text(r["x"] + 0.08, r["y"] + 0.08, f"({fmt_m(r['x'])},{fmt_m(r['y'])})", ha="left", va="bottom", fontsize=6.0, color="#334155", zorder=6)
-
-        for d in r["doors"]:
-            wall, off, dw_m = d["wall"], float(d["offset"]), float(d["width"])
-            rad = min(dw_m, r["width"] * 0.72, r["height"] * 0.72)
-            if wall == "south":
-                hx, hy = r["x"] + off, r["y"]
-                ax.plot([hx, hx + dw_m], [hy, hy], color="#ffffff", lw=3.2, zorder=5)
-                ax.plot([hx, hx], [hy, hy + rad], color="#b45309", lw=1.4, zorder=6)
-                ax.add_patch(patches.Arc((hx, hy), 2 * rad, 2 * rad, angle=0, theta1=0, theta2=90, color="#b45309", lw=1.0, ls="--", zorder=6))
-            elif wall == "north":
-                hx, hy = r["x"] + off, r["y"] + r["height"]
-                ax.plot([hx, hx + dw_m], [hy, hy], color="#ffffff", lw=3.2, zorder=5)
-                ax.plot([hx, hx], [hy, hy - rad], color="#b45309", lw=1.4, zorder=6)
-                ax.add_patch(patches.Arc((hx, hy), 2 * rad, 2 * rad, angle=0, theta1=270, theta2=360, color="#b45309", lw=1.0, ls="--", zorder=6))
-            elif wall == "west":
-                hx, hy = r["x"], r["y"] + off
-                ax.plot([hx, hx], [hy, hy + dw_m], color="#ffffff", lw=3.2, zorder=5)
-                ax.plot([hx, hx + rad], [hy, hy], color="#b45309", lw=1.4, zorder=6)
-                ax.add_patch(patches.Arc((hx, hy), 2 * rad, 2 * rad, angle=0, theta1=0, theta2=90, color="#b45309", lw=1.0, ls="--", zorder=6))
-            elif wall == "east":
-                hx, hy = r["x"] + r["width"], r["y"] + off
-                ax.plot([hx, hx], [hy, hy + dw_m], color="#ffffff", lw=3.2, zorder=5)
-                ax.plot([hx, hx - rad], [hy, hy], color="#b45309", lw=1.4, zorder=6)
-                ax.add_patch(patches.Arc((hx, hy), 2 * rad, 2 * rad, angle=0, theta1=90, theta2=180, color="#b45309", lw=1.0, ls="--", zorder=6))
-
-        for w in r["windows"]:
-            wall, off, ww_m = w["wall"], float(w["offset"]), float(w["width"])
-            if wall in ("south", "north"):
-                wy = r["y"] if wall == "south" else r["y"] + r["height"]
-                ax.plot([r["x"] + off, r["x"] + off + ww_m], [wy, wy], color="#0284c7", lw=3.8, zorder=6)
-            else:
-                wx = r["x"] if wall == "west" else r["x"] + r["width"]
-                ax.plot([wx, wx], [r["y"] + off, r["y"] + off + ww_m], color="#0284c7", lw=3.8, zorder=6)
-
-    xticks = [i * major_step for i in range(int(math.floor(pw / major_step)) + 1)]
-    yticks = [i * major_step for i in range(int(math.floor(pl / major_step)) + 1)]
-    ax.set_xticks(xticks)
-    ax.set_yticks(yticks)
-    ax.set_xlim(-0.4, pw + 0.4)
-    ax.set_ylim(-0.4, pl + 0.4)
-    ax.set_aspect("equal", adjustable="box")
-    ax.grid(True, which="both", color="#cbd5e1", linestyle="-", linewidth=0.7, zorder=0)
-    ax.set_xlabel("X Coordinate (meters) — East →", fontsize=10, fontweight="bold")
-    ax.set_ylabel("Y Coordinate (meters) — North →", fontsize=10, fontweight="bold")
-    ax.set_title(f"Habitat Studio — Floor {floor_num} Top View ({fmt_m(pw)} × {fmt_m(pl)} m, {meta['weather'].title()}, {meta['terrain'].title()})", fontsize=11.5, fontweight="bold")
-
-    fig.tight_layout()
-    fig.savefig(png_path, dpi=180)
+    inp = data["input"]
+    pw, pl, unit = inp["plot_width"], inp["plot_length"], inp["unit"]
+    fig, ax = plt.subplots(figsize=(10 * min(1, pw / pl) + 1, 10 * min(1, pl / pw) + 1))
+    ax.add_patch(Rectangle((0, 0), pw, pl, fill=False, linestyle="--"))
+    for r in (r for r in data["rooms"] if r["floor"] == floor):
+        ax.add_patch(Rectangle((r["x"], r["y"]), r["width"], r["height"],
+                               facecolor=ROOMS.get(r["type"], ("", "#f1f5f9"))[1], edgecolor="#1e293b"))
+        for items, color in ((r["doors"], "#b45309"), (r["windows"], "#0284c7")):
+            for o in items:
+                a, b, _ = opening_points(r, o)
+                ax.plot([a[0], b[0]], [a[1], b[1]], color=color, lw=3)
+        label = r["id"] if r["type"] == "corridor" else f"{r['label']}\n{r['width']:.1f}×{r['height']:.1f}"
+        ax.text(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2, label, ha="center", va="center", fontsize=7)
+    ax.set_xlim(-0.02 * pw, 1.02 * pw)
+    ax.set_ylim(-0.02 * pl, 1.02 * pl)
+    ax.set_aspect("equal")
+    ax.set_xlabel(f"X ({unit}), East →")
+    ax.set_ylabel(f"Y ({unit}), North →")
+    ax.set_title(f"Floor {floor} of {inp['floors']}")
+    fig.savefig(path, dpi=160, bbox_inches="tight")
     plt.close(fig)
     return True
 
 
-def generate_plots(json_path, out_dir, make_png=True):
-    data = json.loads(Path(json_path).read_text(encoding="utf-8"))
-    meta, rooms = normalize_to_meters(data)
+def generate_plots(json_path, out_dir, make_png=True, keep_rooms=False):
+    """Draw every floor. Rooms that do not match the inputs are regenerated and
+    written back to json_path (old file saved as .bak) so table and plan agree."""
+    path = Path(json_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    problems = validate_layout(data) if data.get("rooms") else ["no rooms in file"]
+    if problems and not (keep_rooms and data.get("rooms")):
+        print("Regenerating layout from inputs:")
+        for p in problems[:10]:
+            print(f"  - {p}")
+        data = generate_layout(data.get("input") or data)
+        shutil.copy(path, path.with_name(path.name + ".bak"))
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    else:
+        data["input"] = read_inputs(data.get("input") or data)
+        for r in data["rooms"]:
+            r.setdefault("floor", 1)
+            r.setdefault("label", r["type"].replace("_", " ").title())
+            r.setdefault("area", round(r["width"] * r["height"], 2))
+            r["doors"], r["windows"] = r.get("doors") or [], r.get("windows") or []
+
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-
-    for old_file in list(out.glob("floor_*.svg")) + list(out.glob("floor_*.png")):
-        old_file.unlink()
-
-    floors = sorted({r["floor"] for r in rooms})
+    for old in [*out.glob("floor_*.svg"), *out.glob("floor_*.png")]:
+        old.unlink()
     created = []
-    for f in floors:
-        frooms = [r for r in rooms if r["floor"] == f]
-        svg_file = out / f"floor_{f}.svg"
-        svg_file.write_text(build_floor_svg(meta, f, frooms), encoding="utf-8")
-        created.append(str(svg_file))
-        if make_png:
-            png_file = out / f"floor_{f}.png"
-            if try_render_png(meta, f, frooms, png_file):
-                created.append(str(png_file))
+    for f in sorted({r["floor"] for r in data["rooms"]}):
+        svg = out / f"floor_{f}.svg"
+        svg.write_text(build_floor_svg(data, f), encoding="utf-8")
+        created.append(str(svg))
+        if make_png and render_png(data, f, out / f"floor_{f}.png"):
+            created.append(str(out / f"floor_{f}.png"))
     return created
 
 
 def main():
-    base_dir = Path(__file__).resolve().parent
-    parser = argparse.ArgumentParser(description="Render 2D top-view floor plans on a meter grid.")
-    parser.add_argument("--input", default=str(base_dir / "output.json"), help="Path to output.json")
-    parser.add_argument("--out", default=str(base_dir.parent / "frontend" / "plots"), help="Output directory")
-    parser.add_argument("--no-png", action="store_true", help="Skip optional matplotlib PNG rendering")
-    args = parser.parse_args()
-
-    files = generate_plots(args.input, args.out, make_png=not args.no_png)
-    print(f"Generated {len(files)} 2D top-view image(s):")
+    base = Path(__file__).resolve().parent
+    ap = argparse.ArgumentParser(description="Render Pyxelplot floor plans.")
+    ap.add_argument("--input", default=str(base / "output.json"))
+    ap.add_argument("--out", default=str(base.parent / "frontend" / "plots"))
+    ap.add_argument("--no-png", action="store_true")
+    ap.add_argument("--keep-rooms", action="store_true", help="draw the file's rooms even if they mismatch")
+    args = ap.parse_args()
+    try:
+        files = generate_plots(args.input, args.out, not args.no_png, args.keep_rooms)
+    except (OSError, ValueError, KeyError) as e:
+        raise SystemExit(f"Error: {e}")
+    print(f"Generated {len(files)} image(s):")
     for f in files:
         print(f"  - {f}")
 
