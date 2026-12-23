@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pyxelplot: generate and draw 2D floor plans that match the index.html form.
 
-  generate_layout(form_inputs) -> output dict (input, summary, rooms, warnings, climate_notes)
+  generate_layout(form_inputs) -> output dict (input, summary, rooms)
   validate_layout(data)        -> list of mismatches between the inputs and the rooms
   generate_plots(json, dir)    -> floor_N.svg (+ .png if matplotlib is installed)
 
@@ -333,9 +333,10 @@ def generate_layout(raw_inputs):
                     "offset": round(start - (x0 if horizontal else y0), 3),
                     "width": round(end - start, 3), "height": q(height)}
             if kind == "door":
-                item["connects_to"] = "outside" if t in ("corridor", "garage") else "corridor"
+                item["connects_to"] = "exterior" if t in ("corridor", "garage") else "corridor"
             else:
                 item["sill_height"] = q(sill)
+                item["shading_overhang"] = q({"rainy": 0.9, "humid": 0.75, "cold": 0.35, "hot": 0.8}[inp["weather"]])
             items.append(item)
         short, long_ = sorted((r["u1"] - r["u0"], r["v1"] - r["v0"]))
         need = {"garage": (2.4, 4.5), "bathroom": (1.2, 1.8), "balcony": (1.0, 2.0),
@@ -372,9 +373,23 @@ def generate_layout(raw_inputs):
     summary = {key: inp[key] for key in ("unit", "plot_width", "plot_length", "facing", "location",
                                          "terrain", "slope_angle_deg", "weather", "architectural_style",
                                          "floors", "wall_height")}
-    summary.update(room_count=len(rooms), total_area=round(sum(r["area"] for r in rooms), 2))
-    return {"input": inp, "summary": summary, "rooms": rooms,
-            "warnings": warnings, "climate_notes": climate_notes(inp)}
+    sloped = inp["terrain"] == "sloped"
+    bw, bl = (box[2] - box[0]) / k, (box[3] - box[1]) / k
+    notes = climate_notes(inp)
+    if sloped:
+        notes.append("Step the foundation along the slope and add perimeter drainage.")
+    roof = {"rainy": "Pitched Gable Roof (30 deg slope)", "humid": "Ventilated Sloped Roof",
+            "cold": "Insulated Steep Roof", "hot": "Flat Cool Roof with Parapet & Insulation"}
+    summary.update(
+        location=inp["location"] or "Unspecified",
+        plot_area=round(inp["plot_width"] * inp["plot_length"], 2),
+        buildable_width=round(bw, 2), buildable_length=round(bl, 2),
+        buildable_area=round(bw * bl, 2),
+        total_built_area=round(sum(r["area"] for r in rooms), 2),
+        floor_height=inp["wall_height"], vastu_preference=inp["vastu_preference"],
+        foundation_type="Stepped Plinth & Retaining Wall" if sloped else "Reinforced Concrete Slab-on-Grade",
+        roof_type=roof[inp["weather"]], climate_recommendations=notes, warnings=warnings)
+    return {"input": inp, "summary": summary, "rooms": rooms}
 
 
 # ---------------------------------------------------------------- validation

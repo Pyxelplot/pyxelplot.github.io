@@ -58,8 +58,9 @@ function normalizeToMeters(data) {
   const inp = data.input || {};
   const sum = data.summary || {};
   const unit = sum.unit || inp.unit || "m";
-  const f = unit === "ft" ? FT_TO_M : 1;
+  const f = 1; // keep the unit chosen in the form
   const m = (v, fb = 0) => (Number.isFinite(Number(v)) ? Number(v) * f : fb * f);
+  const u = unit;
 
   const rawRooms = data.rooms;
   let pw = m(sum.plot_width ?? inp.plot_width, 12);
@@ -128,12 +129,13 @@ function drawPlan() {
   if (!currentModel) return;
   const model = currentModel;
   const floorRooms = model.rooms.filter((r) => r.floor === currentFloor);
+  const u = model.sourceUnit;
   const pw = model.pw;
   const pl = model.pl;
   const maxDim = Math.max(pw, pl, 1);
   const [minorStep, majorStep] = gridSteps(maxDim);
 
-  const scale = Math.max(18, Math.min(64, Math.min(680 / pw, 620 / pl)));
+  const scale = Math.max(4, Math.min(64, Math.min(680 / pw, 620 / pl)));
   const drawW = pw * scale;
   const drawH = pl * scale;
   const padLeft = 74;
@@ -164,14 +166,14 @@ function drawPlan() {
   ctx.font = "700 15px Inter, system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(
-    `Floor ${currentFloor} Top View — Plot ${fmtM(pw)} × ${fmtM(pl)} m (Grid in Meters)`,
+    `Floor ${currentFloor} Top View — Plot ${fmtM(pw)} × ${fmtM(pl)} ${u} (Grid in ${u})`,
     padLeft,
     28
   );
   ctx.fillStyle = "#475569";
   ctx.font = "500 11px Inter, system-ui, sans-serif";
   ctx.fillText(
-    `Facing: ${model.facing} | Terrain: ${model.terrain}${model.terrain === "sloped" ? ` (${fmtM(model.slope, 1)}°)` : ""} | Climate: ${model.weather}${model.sourceUnit !== "m" ? ` | Converted from ${model.sourceUnit}` : ""}`,
+    `Facing: ${model.facing} | Terrain: ${model.terrain}${model.terrain === "sloped" ? ` (${fmtM(model.slope, 1)}°)` : ""} | Climate: ${model.weather}`,
     padLeft,
     46
   );
@@ -200,16 +202,16 @@ function drawPlan() {
     ctx.beginPath(); ctx.moveTo(xx, padTop); ctx.lineTo(xx, padTop + drawH); ctx.stroke();
     if (isMajor) {
       ctx.fillStyle = "#334155"; ctx.font = "600 10.5px Inter, sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(`${fmtM(x, 1)}m`, xx, padTop + drawH + 16);
+      ctx.fillText(`${fmtM(x, 1)}${u}`, xx, padTop + drawH + 16);
       ctx.fillStyle = "#64748b"; ctx.font = "500 9.5px Inter, sans-serif";
-      ctx.fillText(`${fmtM(x, 1)}m`, xx, padTop - 11);
+      ctx.fillText(`${fmtM(x, 1)}${u}`, xx, padTop - 11);
       ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(xx, padTop + drawH); ctx.lineTo(xx, padTop + drawH + 5); ctx.stroke();
     }
   }
   if (Math.abs(pw / majorStep - Math.round(pw / majorStep)) >= 1e-4) {
     ctx.fillStyle = "#0f172a"; ctx.font = "700 9.5px Inter, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(`${fmtM(pw)}m`, sx(pw), padTop + drawH + 30);
+    ctx.fillText(`${fmtM(pw)}${u}`, sx(pw), padTop + drawH + 30);
   }
 
   for (let y = 0; y <= pl + eps; y += minorStep) {
@@ -220,14 +222,14 @@ function drawPlan() {
     ctx.beginPath(); ctx.moveTo(padLeft, yy); ctx.lineTo(padLeft + drawW, yy); ctx.stroke();
     if (isMajor) {
       ctx.fillStyle = "#334155"; ctx.font = "600 10.5px Inter, sans-serif"; ctx.textAlign = "right";
-      ctx.fillText(`${fmtM(y, 1)}m`, padLeft - 9, yy);
+      ctx.fillText(`${fmtM(y, 1)}${u}`, padLeft - 9, yy);
       ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(padLeft - 5, yy); ctx.lineTo(padLeft, yy); ctx.stroke();
     }
   }
   if (Math.abs(pl / majorStep - Math.round(pl / majorStep)) >= 1e-4) {
     ctx.fillStyle = "#0f172a"; ctx.font = "700 9.5px Inter, sans-serif"; ctx.textAlign = "right";
-    ctx.fillText(`${fmtM(pl)}m`, padLeft - 9, sy(pl) - 10);
+    ctx.fillText(`${fmtM(pl)}${u}`, padLeft - 9, sy(pl) - 10);
   }
 
   // Outer plot boundary (dashed)
@@ -291,6 +293,12 @@ function drawPlan() {
       }
       ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4.4;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
+      if (d.width > (model.sourceUnit === "ft" ? 4.9 : 1.5)) {
+        ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#b45309"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.restore();
+        continue;
+      }
       ctx.strokeStyle = "#b45309"; ctx.lineWidth = 1.9;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ox, oy); ctx.stroke();
       ctx.save(); ctx.setLineDash([3, 2]); ctx.lineWidth = 1.1;
@@ -345,14 +353,14 @@ function drawPlan() {
       ctx.fillStyle = "#0f172a"; ctx.font = `700 ${Math.max(9, Math.min(12, rw / 10))}px Inter, sans-serif`;
       ctx.fillText(r.label, cx, cy - 11);
       ctx.fillStyle = stroke; ctx.font = "600 9.5px Inter, sans-serif";
-      ctx.fillText(`${fmtM(r.width)}×${fmtM(r.height)} m`, cx, cy + 3);
+      ctx.fillText(`${fmtM(r.width)}×${fmtM(r.height)} ${u}`, cx, cy + 3);
       ctx.fillStyle = "#334155"; ctx.font = "500 9px Inter, sans-serif";
-      ctx.fillText(`${fmtM(r.area, 1)} m²`, cx, cy + 16);
+      ctx.fillText(`${fmtM(r.area, 1)} ${u}²`, cx, cy + 16);
     } else if (rw >= 40 && rh >= 32) {
       ctx.fillStyle = "#0f172a"; ctx.font = "700 8.5px Inter, sans-serif";
       ctx.fillText(r.id, cx, cy - 4);
       ctx.fillStyle = stroke; ctx.font = "600 8px Inter, sans-serif";
-      ctx.fillText(`${fmtM(r.width)}×${fmtM(r.height)}m`, cx, cy + 7);
+      ctx.fillText(`${fmtM(r.width)}×${fmtM(r.height)}${u}`, cx, cy + 7);
     } else {
       ctx.fillStyle = "#0f172a"; ctx.font = "700 7.5px Inter, sans-serif";
       ctx.fillText(r.id, cx, cy);
@@ -367,11 +375,11 @@ function drawPlan() {
 
   // Axis titles
   ctx.fillStyle = "#0f172a"; ctx.font = "700 11.5px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText("X Coordinate (meters) — East →", padLeft + drawW / 2, padTop + drawH + 49);
+  ctx.fillText(`X Coordinate (${u}) — East →`, padLeft + drawW / 2, padTop + drawH + 49);
   ctx.save();
   ctx.translate(18, padTop + drawH / 2);
   ctx.rotate(-Math.PI / 2);
-  ctx.fillText("Y Coordinate (meters) — North →", 0, 0);
+  ctx.fillText(`Y Coordinate (${u}) — North →`, 0, 0);
   ctx.restore();
 
   // Scale bar
@@ -383,7 +391,7 @@ function drawPlan() {
   ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.moveTo(padLeft, sbY - 5); ctx.lineTo(padLeft, sbY + 5); ctx.moveTo(padLeft + sbPx, sbY - 5); ctx.lineTo(padLeft + sbPx, sbY + 5); ctx.stroke();
   ctx.fillStyle = "#0f172a"; ctx.font = "600 10.5px Inter, sans-serif"; ctx.textAlign = "left";
-  ctx.fillText(`${sbM} meters`, padLeft + sbPx + 8, sbY);
+  ctx.fillText(`${sbM} ${u}`, padLeft + sbPx + 8, sbY);
 
   // North arrow
   const nx = cssW - 28, ny = 36;
@@ -422,11 +430,14 @@ function loadModel(data, label) {
   el("floorSelect").innerHTML = currentModel.floors
     .map((f) => `<option value="${f}" ${f === currentFloor ? "selected" : ""}>Floor ${f}</option>`)
     .join("");
-  el("metaSummary").textContent = `Plot: ${fmtM(currentModel.pw)} × ${fmtM(currentModel.pl)} m (${fmtM(currentModel.pw * currentModel.pl, 1)} m²) · ${currentModel.rooms.length} room(s) · ${currentModel.floors.length} floor(s)`;
+  el("metaSummary").textContent = `Plot: ${fmtM(currentModel.pw)} × ${fmtM(currentModel.pl)} ${currentModel.sourceUnit} (${fmtM(currentModel.pw * currentModel.pl, 1)} ${currentModel.sourceUnit}²) · ${currentModel.rooms.length} room(s) · ${currentModel.floors.length} floor(s)`;
+  document.querySelectorAll(".unit-label").forEach((span) => {
+    span.textContent = currentModel.sourceUnit;
+  });
   updateSchedule();
   updateSvgLink();
   drawPlan();
-  setStatus(`Loaded ${label} (all coordinates shown in meters).`, "ok");
+  setStatus(`Loaded ${label} (coordinates in ${currentModel.sourceUnit}).`, "ok");
 }
 
 async function fetchOutputJson() {
@@ -494,7 +505,7 @@ el("planCanvas").addEventListener("mousemove", (e) => {
     return;
   }
 
-  el("cursorCoords").textContent = `Cursor: (${xM.toFixed(2)}, ${yM.toFixed(2)}) m`;
+  el("cursorCoords").textContent = `Cursor: (${xM.toFixed(2)}, ${yM.toFixed(2)}) ${currentModel.sourceUnit}`;
   const hit = lastRender.floorRooms.find(
     (r) => xM >= r.x && xM <= r.x + r.width && yM >= r.y && yM <= r.y + r.height
   );
@@ -506,9 +517,9 @@ el("planCanvas").addEventListener("mousemove", (e) => {
       el("inspectorBox").innerHTML =
         `<strong>${esc(hit.label)}</strong> (<span class="mono">${esc(hit.id)}</span>)<br>` +
         `Type: <span class="mono">${esc(hit.type)}</span> · Floor ${hit.floor}<br>` +
-        `Origin (SW): <span class="mono">(${fmtM(hit.x)}, ${fmtM(hit.y)}) m</span><br>` +
-        `NE Corner: <span class="mono">(${fmtM(hit.x + hit.width)}, ${fmtM(hit.y + hit.height)}) m</span><br>` +
-        `Size: <span class="mono">${fmtM(hit.width)} × ${fmtM(hit.height)} m</span> (${fmtM(hit.area, 2)} m²)<br>` +
+        `Origin (SW): <span class="mono">(${fmtM(hit.x)}, ${fmtM(hit.y)}) ${currentModel.sourceUnit}</span><br>` +
+        `NE Corner: <span class="mono">(${fmtM(hit.x + hit.width)}, ${fmtM(hit.y + hit.height)}) ${currentModel.sourceUnit}</span><br>` +
+        `Size: <span class="mono">${fmtM(hit.width)} × ${fmtM(hit.height)} ${currentModel.sourceUnit}</span> (${fmtM(hit.area, 2)} ${currentModel.sourceUnit}²)<br>` +
         `Doors: ${hit.doors.length} · Windows: ${hit.windows.length}`;
     } else {
       el("inspectorBox").textContent = "Setback / open plot margin. Hover over any room to inspect its coordinates.";
@@ -517,7 +528,7 @@ el("planCanvas").addEventListener("mousemove", (e) => {
 });
 
 el("planCanvas").addEventListener("mouseleave", () => {
-  el("cursorCoords").textContent = "Cursor: (—, —) m";
+  el("cursorCoords").textContent = "Cursor: (—, —)";
   if (hoveredRoomId !== null) {
     hoveredRoomId = null;
     drawPlan();

@@ -25,6 +25,19 @@ function syncUnitLabels() {
   });
 }
 
+const LENGTH_FIELDS = ["plot_width", "plot_length", "setback_front", "setback_rear", "setback_left", "setback_right", "wall_height"];
+
+function convertLengths() {
+  const factor = el("unit").value === "ft" ? 1 / 0.3048 : 0.3048;
+  LENGTH_FIELDS.forEach((id) => {
+    const input = el(id);
+    input.step = "any";
+    if (id.startsWith("plot_")) input.min = el("unit").value === "ft" ? "9.84" : "3";
+    if (id === "wall_height") input.min = el("unit").value === "ft" ? "7.87" : "2.4";
+    if (input.value !== "") input.value = String(Math.round(Number(input.value) * factor * 100) / 100);
+  });
+}
+
 function syncTerrainControl() {
   const isSloped = el("terrain").value === "sloped";
   const slopeInput = el("slope_angle_deg");
@@ -236,7 +249,10 @@ function switchTab(mode) {
   el("copyJsonBtn").classList.toggle("hidden", showTable);
 }
 
-el("unit").addEventListener("change", syncUnitLabels);
+el("unit").addEventListener("change", () => {
+  syncUnitLabels();
+  convertLengths();
+});
 el("terrain").addEventListener("change", syncTerrainControl);
 el("designForm").addEventListener("submit", handleGenerate);
 el("loadLatestBtn").addEventListener("click", loadLatestJsonFile);

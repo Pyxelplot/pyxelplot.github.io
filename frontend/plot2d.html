@@ -12,7 +12,7 @@
       <div class="brand-mark">2D</div>
       <div>
         <h1>Pyxelplot — Top-View Grid Plot</h1>
-        <p class="subtitle">Coordinate grid &amp; room dimensions strictly in meters (m)</p>
+        <p class="subtitle">Coordinate grid &amp; room dimensions in your chosen unit (<span class="unit-label">m</span>)</p>
       </div>
     </div>
     <div class="actions">
@@ -35,7 +35,7 @@
     <section class="canvas-card">
       <div class="meta-bar">
         <span id="metaSummary">Loading ./output.json...</span>
-        <span id="cursorCoords" class="coord-pill">Cursor: (—, —) m</span>
+        <span id="cursorCoords" class="coord-pill">Cursor: (—, —)</span>
       </div>
       <div class="canvas-scroll">
         <canvas id="planCanvas" width="900" height="700"></canvas>
@@ -49,8 +49,8 @@
         <li><span class="swatch dashed"></span> Plot boundary (setback hatched)</li>
         <li><span class="swatch door"></span> Door opening &amp; swing arc</li>
         <li><span class="swatch window"></span> Exterior window</li>
-        <li><span class="swatch origin"></span> Origin corner (0, 0) m</li>
-        <li><span class="swatch pin"></span> Room SW corner (x, y) m</li>
+        <li><span class="swatch origin"></span> Origin corner (0, 0) <span class="unit-label">m</span></li>
+        <li><span class="swatch pin"></span> Room SW corner (x, y) <span class="unit-label">m</span></li>
       </ul>
 
       <h2>Hovered Room</h2>
@@ -58,15 +58,15 @@
         Move cursor over any room on the grid to inspect coordinates, dimensions, doors, and windows.
       </div>
 
-      <h2>Floor Room Schedule (m)</h2>
+      <h2>Floor Room Schedule (<span class="unit-label">m</span>)</h2>
       <div class="mini-table-wrap">
         <table>
           <thead>
             <tr>
               <th>Room</th>
-              <th>(x, y) m</th>
-              <th>W×H m</th>
-              <th>m²</th>
+              <th>(x, y) <span class="unit-label">m</span></th>
+              <th>W×H <span class="unit-label">m</span></th>
+              <th><span class="unit-label">m</span>²</th>
             </tr>
           </thead>
           <tbody id="scheduleBody"></tbody>
