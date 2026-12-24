@@ -218,9 +218,319 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
     return rooms, tight
 
 
-def connect_rooms(rooms, U, V):
-    """Without a corridor, join rooms through shared walls, preferring to walk through
-    living spaces rather than bedrooms or bathrooms."""
+# --- Structural pillars & pillar-free opening placement ---
+PILLAR_SIZE_M = 0.30
+MAX_SPAN_M = 4.6
+MIN_PILLAR_GAP_M = 1.1
+OPENING_JAMB_M = 0.06
+OPENING_GAP_M = 0.15
+CORNER_NIB_M = 0.10
+
+def _subtract_intervals(base_lo, base_hi, blocked):
+    if base_hi <= base_lo:
+        return []
+    intervals = [(base_lo, base_hi)]
+    for b0, b1 in blocked:
+        nxt = []
+        for a, b in intervals:
+            if b1 <= a or b0 >= b:
+                nxt.append((a, b))
+            else:
+                if a < b0:
+                    nxt.append((a, b0))
+                if b1 < b:
+                    nxt.append((b1, b))
+        intervals = nxt
+    return [(a, b) for a, b in intervals if b - a > 1e-4]
+
+def _clear_wall_spans(floor_pillars, along_u, fixed, lo, hi, extra_blocked=(), jamb=OPENING_JAMB_M):
+    half = PILLAR_SIZE_M / 2.0
+    blocked = []
+    for p in floor_pillars:
+        perp = abs(p["v"] - fixed) if along_u else abs(p["u"] - fixed)
+        if perp < half + 0.08:
+            pos = p["u"] if along_u else p["v"]
+            b0, b1 = pos - half - jamb, pos + half + jamb
+            if b1 > lo and b0 < hi:
+                blocked.append((b0, b1))
+    blocked.extend(extra_blocked)
+    return _subtract_intervals(lo, hi, blocked)
+
+def _choose_opening_segment(floor_pillars, along_u, fixed, lo, hi, desired_width,
+                            prefer="corner_lo", min_width=0.55, extra_blocked=()):
+    # Prefer full desired width with standard jamb (0.06 m), then tighter jamb (0.02 / 0.01 m).
+    # Only fall back narrower than desired_width after checking tighter jambs, picking widest span.
+    fallback = None
+    for jamb in (OPENING_JAMB_M, 0.02, 0.01):
+        spans = _clear_wall_spans(floor_pillars, along_u, fixed, lo, hi, extra_blocked=extra_blocked, jamb=jamb)
+        if not spans:
+            continue
+        full = [s for s in spans if s[1] - s[0] >= desired_width - 1e-6]
+        if full:
+            candidates = full
+            mid_wall = (lo + hi) / 2.0
+            if prefer == "center":
+                c0, c1 = max(candidates, key=lambda s: (round(s[1] - s[0], 3), -abs((s[0] + s[1]) / 2.0 - mid_wall)))
+                w = min(desired_width, c1 - c0)
+                s = (c0 + c1 - w) / 2.0
+                return s, s + w, "center"
+            if prefer == "corner_hi":
+                c0, c1 = max(candidates, key=lambda s: s[1])
+                span_len = c1 - c0
+                w = min(desired_width, span_len)
+                if span_len < w + 0.35:
+                    return (c0 + c1 - w) / 2.0, (c0 + c1 + w) / 2.0, "center"
+                nib = CORNER_NIB_M if (abs(c1 - hi) < 1e-4 and span_len >= w + CORNER_NIB_M) else 0.0
+                end = c1 - nib
+                return end - w, end, "corner"
+            c0, c1 = min(candidates, key=lambda s: s[0])
+            span_len = c1 - c0
+            w = min(desired_width, span_len)
+            if span_len < w + 0.35:
+                return (c0 + c1 - w) / 2.0, (c0 + c1 + w) / 2.0, "center"
+            nib = CORNER_NIB_M if (abs(c0 - lo) < 1e-4 and span_len >= w + CORNER_NIB_M) else 0.0
+            start = c0 + nib
+            return start, start + w, "corner"
+        best_span = max(spans, key=lambda s: s[1] - s[0])
+        if best_span[1] - best_span[0] >= 0.35:
+            if fallback is None or (best_span[1] - best_span[0]) > (fallback[1] - fallback[0]) + 1e-4:
+                fallback = best_span
+    if fallback is not None:
+        return fallback[0], fallback[1], "center"
+    return None
+
+
+def _preferred_door_mode(room_type, target_type, wall_len, door_w, is_main_entry=False):
+    if is_main_entry and room_type in ("living_room", "corridor"):
+        return "center"
+    if room_type == "garage":
+        return "center"
+    if wall_len <= door_w + 0.50:
+        return "center"
+    if {room_type, target_type} <= {"living_room", "dining"} and target_type != "exterior":
+        return "center"
+    return "corner"
+
+def _mode_key(p, q):
+    return (round(p[0], 3), round(p[1], 3), round(q[0], 3), round(q[1], 3))
+
+def check_opening_clearance(data):
+    # Return list of any door/window vs pillar or door vs window overlaps.
+    eps = 0.005
+    problems = []
+    pillars = data.get("pillars") or []
+    for r in data["rooms"]:
+        fl = r["floor"]
+        fps = [p for p in pillars if fl in (p.get("floors") or [1])]
+        wall_ops = {}
+        for kind in ("doors", "windows"):
+            for op in r.get(kind) or []:
+                wall = op["wall"]
+                wall_ops.setdefault(wall, []).append((op["offset"], op["offset"] + op["width"], op["id"]))
+                if wall in ("south", "north"):
+                    y = r["y"] if wall == "south" else r["y"] + r["height"]
+                    x0, x1 = r["x"] + op["offset"], r["x"] + op["offset"] + op["width"]
+                    seg = ("h", y, x0, x1)
+                else:
+                    x = r["x"] if wall == "west" else r["x"] + r["width"]
+                    y0, y1 = r["y"] + op["offset"], r["y"] + op["offset"] + op["width"]
+                    seg = ("v", x, y0, y1)
+                for p in fps:
+                    half = float(p.get("size", 0.3)) / 2.0
+                    px0, px1 = p["x"] - half, p["x"] + half
+                    py0, py1 = p["y"] - half, p["y"] + half
+                    hit = (
+                        (py0 + eps < seg[1] < py1 - eps and seg[3] > px0 + eps and seg[2] < px1 - eps)
+                        if seg[0] == "h"
+                        else (px0 + eps < seg[1] < px1 - eps and seg[3] > py0 + eps and seg[2] < py1 - eps)
+                    )
+                    if hit:
+                        problems.append(f"{op['id']} hits {p['id']} (F{fl} {r['type']} {wall})")
+        for wall, ops in wall_ops.items():
+            ops.sort()
+            for i in range(len(ops) - 1):
+                if ops[i][1] > ops[i + 1][0] + eps:
+                    problems.append(f"{ops[i][2]} overlaps {ops[i + 1][2]} on {r['id']} {wall}")
+    return problems
+
+def compute_pillars_local(local, U, V, n_floors):
+    eps = 0.12
+    floors_map = {}
+    for r in local:
+        floors_map.setdefault(r["floor"], []).append(r)
+
+    def room_interior(f, u, v):
+        for r in floors_map.get(f, ()):
+            if r["u0"] + eps < u < r["u1"] - eps and r["v0"] + eps < v < r["v1"] - eps:
+                return r
+        return None
+
+    def on_any_wall(f, u, v):
+        for r in floors_map.get(f, ()):
+            on_u = (abs(u - r["u0"]) <= eps or abs(u - r["u1"]) <= eps) and (r["v0"] - eps <= v <= r["v1"] + eps)
+            on_v = (abs(v - r["v0"]) <= eps or abs(v - r["v1"]) <= eps) and (r["u0"] - eps <= u <= r["u1"] + eps)
+            if on_u or on_v:
+                return True
+        return False
+
+    def inside_garage_front(u, v):
+        if v > 0.2:
+            return False
+        for r in floors_map.get(1, ()):
+            if r["type"] == "garage" and r["v0"] < 0.1 and r["u0"] + 0.25 < u < r["u1"] - 0.25:
+                return True
+        return False
+
+    pillars = {}
+
+    def add(u, v, top_floor, kind, note="", priority=1, merge_dist=0.35):
+        u = max(0.0, min(U, round(u, 3)))
+        v = max(0.0, min(V, round(v, 3)))
+        key = next(((pu, pv) for (pu, pv) in pillars if math.hypot(pu - u, pv - v) <= merge_dist), None)
+        if key is None:
+            pillars[(u, v)] = {
+                "u": u, "v": v, "top_floor": top_floor,
+                "kind": kind, "notes": [note] if note else [], "priority": priority,
+            }
+        else:
+            p = pillars[key]
+            p["top_floor"] = max(p["top_floor"], top_floor)
+            if priority > p["priority"]:
+                p["kind"] = kind
+                p["priority"] = priority
+            if note and note not in p["notes"]:
+                p["notes"].append(note)
+
+    for u in (0.0, U):
+        for v in (0.0, V):
+            add(u, v, n_floors, "corner", "Main corner column anchored from Floor 1", priority=4)
+
+    if n_floors > 1:
+        for f in range(n_floors, 1, -1):
+            seen_pts = {(round(u, 3), round(v, 3))
+                        for r in floors_map.get(f, ())
+                        for u in (r["u0"], r["u1"]) for v in (r["v0"], r["v1"])}
+            for u, v in sorted(seen_pts):
+                inside = room_interior(f - 1, u, v)
+                if inside is not None:
+                    below_name = ROOMS[inside["type"]][0].lower()
+                    add(u, v, f, "transfer",
+                        f"Supports Floor {f} walls above Floor {f - 1} {below_name} (from Floor 1)",
+                        priority=5)
+                elif not on_any_wall(f - 1, u, v):
+                    add(u, v, f, "transfer",
+                        f"Supports Floor {f} wall over open space below (from Floor 1)",
+                        priority=5)
+
+    u_lines = {0.0, round(U, 3)}
+    for r in local:
+        if r["type"] in ("corridor", "staircase") or r.get("col") is not None:
+            u_lines.add(round(r["u0"], 3))
+            u_lines.add(round(r["u1"], 3))
+    sorted_u = []
+    for x in sorted(u_lines):
+        if not sorted_u or x - sorted_u[-1] > 0.35:
+            sorted_u.append(x)
+
+    for u_line in sorted_u:
+        for v_end in (0.0, V):
+            if any(on_any_wall(f, u_line, v_end) for f in range(1, n_floors + 1)):
+                in1 = room_interior(1, u_line, v_end)
+                if in1 is not None and n_floors > 1:
+                    if not inside_garage_front(u_line, v_end):
+                        add(u_line, v_end, n_floors, "transfer",
+                            f"Supports upper frame line above Floor 1 {ROOMS[in1['type']][0].lower()} (from Floor 1)",
+                            priority=5)
+                elif in1 is None and not inside_garage_front(u_line, v_end):
+                    add(u_line, v_end, n_floors, "grid",
+                        "Primary structural frame column from Floor 1", priority=3)
+
+        wall_vs = sorted({round(v, 3) for r in local
+                          if abs(r["u0"] - u_line) <= eps or abs(r["u1"] - u_line) <= eps
+                          for v in (r["v0"], r["v1"])})
+        while True:
+            vs = sorted(p["v"] for p in pillars.values() if abs(p["u"] - u_line) <= 0.4)
+            if len(vs) < 2:
+                break
+            span, va, vb = max((vs[i + 1] - vs[i], vs[i], vs[i + 1]) for i in range(len(vs) - 1))
+            if span <= MAX_SPAN_M + 0.05:
+                break
+            mid = (va + vb) / 2
+            cands = [v for v in wall_vs if va + MIN_PILLAR_GAP_M <= v <= vb - MIN_PILLAR_GAP_M]
+            pick = min(cands, key=lambda v: (room_interior(1, u_line, v) is not None, abs(v - mid))) if cands else mid
+            in1 = room_interior(1, u_line, pick)
+            if in1 is not None:
+                add(u_line, pick, n_floors, "transfer",
+                    f"Intermediate support ({span:.1f} m span) through Floor 1 {ROOMS[in1['type']][0].lower()}",
+                    priority=4)
+            else:
+                add(u_line, pick, n_floors, "grid",
+                    f"Intermediate support (keeps span <= {MAX_SPAN_M:g} m)", priority=2)
+
+    for r in floors_map.get(1, ()):
+        if r["type"] == "garage" and r.get("col") is None:
+            for u_g in (r["u0"], r["u1"]):
+                if u_g <= 0.35 or u_g >= U - 0.35:
+                    continue
+                for v_g in (r["v0"], r["v1"]):
+                    add(u_g, v_g, 1, "grid", "Supports parking bay divider wall", priority=2, merge_dist=0.65)
+
+    for v_line in (0.0, V):
+        while True:
+            us = sorted(p["u"] for p in pillars.values() if abs(p["v"] - v_line) <= 0.4)
+            if len(us) < 2:
+                break
+            span, ua, ub = max((us[i + 1] - us[i], us[i], us[i + 1]) for i in range(len(us) - 1))
+            if span <= MAX_SPAN_M + 0.05:
+                break
+            mid = (ua + ub) / 2
+            u_cands = [u for u in sorted_u if ua + MIN_PILLAR_GAP_M <= u <= ub - MIN_PILLAR_GAP_M and not inside_garage_front(u, v_line)]
+            if not u_cands:
+                u_cands = [u for u in sorted_u if ua + MIN_PILLAR_GAP_M <= u <= ub - MIN_PILLAR_GAP_M]
+            pick = min(u_cands, key=lambda u: abs(u - mid)) if u_cands else mid
+            if inside_garage_front(pick, v_line):
+                break
+            add(pick, v_line, n_floors, "grid",
+                f"Exterior beam support (keeps span <= {MAX_SPAN_M:g} m)", priority=2)
+
+    for r in floors_map.get(1, ()):
+        if r["u1"] - r["u0"] > MAX_SPAN_M + 0.05 and r["type"] in ("living_room", "dining", "garage"):
+            v_edge = r["v1"]
+            us = sorted(p["u"] for p in pillars.values() if abs(p["v"] - v_edge) <= 0.4
+                        and r["u0"] - 0.4 <= p["u"] <= r["u1"] + 0.4)
+            if not us or us[0] > r["u0"] + 0.4:
+                us = [r["u0"]] + us
+            if us[-1] < r["u1"] - 0.4:
+                us = us + [r["u1"]]
+            for i in range(len(us) - 1):
+                if us[i + 1] - us[i] > MAX_SPAN_M + 0.05:
+                    mid = (us[i] + us[i + 1]) / 2
+                    u_cands = [u for u in sorted_u if us[i] + MIN_PILLAR_GAP_M <= u <= us[i + 1] - MIN_PILLAR_GAP_M]
+                    pick = min(u_cands, key=lambda u: abs(u - mid)) if u_cands else mid
+                    add(pick, v_edge, n_floors, "transfer" if n_floors > 1 else "grid",
+                        f"Supports wide {ROOMS[r['type']][0].lower()} beam (> {MAX_SPAN_M:g} m span)",
+                        priority=4)
+
+    out = sorted(pillars.values(), key=lambda p: (round(p["v"], 2), round(p["u"], 2)))
+    pruned = []
+    for p in out:
+        if p["kind"] == "grid" and any(
+            q["kind"] in ("transfer", "corner") and math.hypot(p["u"] - q["u"], p["v"] - q["v"]) < 0.85
+            for q in out if q is not p
+        ):
+            continue
+        pruned.append(p)
+
+    for p in pruned:
+        in1 = room_interior(1, p["u"], p["v"])
+        p["inside_ground_room"] = in1["type"] if in1 else None
+        p["floors"] = list(range(1, p["top_floor"] + 1))
+        p["grounded"] = True
+        p["reason"] = p["notes"][0] if p["notes"] else "Structural column"
+    return pruned
+
+
+def connect_rooms(rooms, U, V, pillars_local=()):
     cost = {"living_room": 1, "dining": 1, "staircase": 1, "kitchen": 3, "study": 6,
             "bedroom": 20, "master_bedroom": 20}
 
@@ -233,28 +543,49 @@ def connect_rooms(rooms, U, V):
                     return ((edge, lo), (edge, hi)) if axis == "u" else ((lo, edge), (hi, edge))
         return None
 
-    def door(room, p, q, width):
-        length = math.dist(p, q)
-        width = min(width, length - 0.1)
-        ends = [tuple(x + (y - x) * f for x, y in zip(p, q))
-                for f in ((length - width) / 2 / length, (length + width) / 2 / length)]
-        room.setdefault("extra", []).append(("door", ends[0], ends[1], 2.1, 0.0))
+    def door(room, p, q, width, target_type="interior", is_main_entry=False, peer=None):
+        along_u = abs(p[1] - q[1]) < 1e-6
+        fixed = p[1] if along_u else p[0]
+        lo, hi = sorted((p[0], q[0]) if along_u else (p[1], q[1]))
+        fp = [pl for pl in pillars_local if room["floor"] <= pl["top_floor"]]
+        mode = _preferred_door_mode(room["type"], target_type, hi - lo, width, is_main_entry=is_main_entry)
+        prefer = "center" if mode == "center" else "corner_lo"
+        extra_blk = []
+        for check_r in ([room, peer] if peer is not None else [room]):
+            for _, ep, eq, _, _ in check_r.get("extra", []):
+                e_along = abs(ep[1] - eq[1]) < 1e-6
+                efixed = ep[1] if e_along else ep[0]
+                if e_along == along_u and abs(efixed - fixed) < 1e-4:
+                    elo, ehi = sorted((ep[0], eq[0]) if e_along else (ep[1], eq[1]))
+                    extra_blk.append((elo - OPENING_GAP_M, ehi + OPENING_GAP_M))
+        seg = _choose_opening_segment(fp, along_u, fixed, lo, hi, width, prefer=prefer,
+                                      min_width=0.55, extra_blocked=extra_blk)
+        if not seg:
+            return
+        s0, s1, actual_mode = seg
+        pt0, pt1 = ((s0, fixed), (s1, fixed)) if along_u else ((fixed, s0), (fixed, s1))
+        room.setdefault("extra", []).append(("door", pt0, pt1, 2.1, 0.0))
+        room.setdefault("_door_modes", {})[_mode_key(pt0, pt1)] = actual_mode
 
     for floor in sorted({r["floor"] for r in rooms}):
         here = [r for r in rooms if r["floor"] == floor]
         for r in here:
             r["open"] = True
+            r.pop("extra", None)
+            r.pop("_door_modes", None)
+            r.pop("to", None)
+            r.pop("through", None)
         usable = [r for r in here if r["type"] != "garage"]
         if not usable:
             continue
         rank = ["living_room", "dining", "kitchen"] if floor == 1 else ["staircase"]
         root = min(usable, key=lambda r: (rank.index(r["type"]) if r["type"] in rank else 9, r["v0"]))
-        if floor == 1:  # front door, or a side door if parking is in front
+        if floor == 1:
             if root["v0"] < 1e-6:
-                door(root, (root["u0"], 0.0), (root["u1"], 0.0), 1.1)
+                door(root, (root["u0"], 0.0), (root["u1"], 0.0), 1.1, "exterior", is_main_entry=True)
             else:
                 edge = 0.0 if root["u0"] < 1e-6 else U
-                door(root, (edge, root["v0"]), (edge, root["v1"]), 1.1)
+                door(root, (edge, root["v0"]), (edge, root["v1"]), 1.1, "exterior", is_main_entry=True)
         root["to"] = "exterior" if floor == 1 else "staircase"
         best = {id(root): 0}
         queue, done = [(0, 0, root, None, None)], set()
@@ -266,7 +597,7 @@ def connect_rooms(rooms, U, V):
                 continue
             done.add(id(room))
             if parent:
-                door(room, *wall, 0.75 if room["type"] == "bathroom" else 0.9)
+                door(room, *wall, 0.75 if room["type"] == "bathroom" else 0.9, parent["type"], peer=parent)
                 room["to"] = parent["type"]
                 ensuite = room["type"] in ("bathroom", "balcony") and "bedroom" in parent["type"]
                 room["through"] = parent is not root and cost.get(parent["type"], 100) >= 20 and not ensuite
@@ -277,6 +608,7 @@ def connect_rooms(rooms, U, V):
                     best[id(nxt)] = new
                     n += 1
                     queue.append((new, n, nxt, room, wall_))
+
 
 
 def envelope(inp):
@@ -300,42 +632,69 @@ def to_world(facing, box, u, v):
             "east": (x1 - v, y0 + u), "west": (x0 + v, y1 - u)}[facing]
 
 
-def openings(r, inp, U, V, k):
-    """Doors and windows as (kind, (u, v) start, (u, v) end, height, sill) in metres."""
+def openings(r, inp, U, V, k, floor_pillars=(), extra_openings=()):
     out = []
     u0, u1, v0, v1, t = r["u0"], r["u1"], r["v0"], r["v1"], r["type"]
     wall_h = inp["wall_height"] * k
     door_h = min(2.1, wall_h - 0.2)
+    blocked_by_side = {"front": [], "back": [], "left": [], "right": []}
+    for _, ep, eq, _, _ in extra_openings:
+        if abs(ep[1] - eq[1]) < 1e-6:
+            side_ = "front" if abs(ep[1] - v0) < abs(ep[1] - v1) else "back"
+            lo_, hi_ = sorted((ep[0], eq[0]))
+        else:
+            side_ = "left" if abs(ep[0] - u0) < abs(ep[0] - u1) else "right"
+            lo_, hi_ = sorted((ep[1], eq[1]))
+        blocked_by_side[side_].append((lo_ - OPENING_GAP_M, hi_ + OPENING_GAP_M))
 
-    def add(kind, side, width, height, sill=0.0):
+    def add(kind, side, width, height, sill=0.0, prefer="auto", range_override=None, is_main_entry=False):
         along_u = side in ("front", "back")
-        a, b = (u0, u1) if along_u else (v0, v1)
-        width = min(width, (b - a) * 0.8)
-        s = (a + b - width) / 2
+        a, b = range_override if range_override is not None else ((u0, u1) if along_u else (v0, v1))
         fixed = {"front": v0, "back": v1, "left": u0, "right": u1}[side]
-        p, q = ((s, fixed), (s + width, fixed)) if along_u else ((fixed, s), (fixed, s + width))
+        span_len = b - a
+        if kind == "door":
+            des_w = min(width, span_len * 0.92)
+            if prefer == "auto":
+                is_ext = side in ("front", "back") and (v0 < 1e-6 or v1 > V - 1e-6)
+                mode = _preferred_door_mode(t, "exterior" if is_ext else "corridor", span_len, des_w, is_main_entry=is_main_entry)
+                prefer = "center" if mode == "center" else "corner_lo"
+            min_w = 0.55 if t != "garage" else 2.2
+        else:
+            des_w = min(width, span_len * 0.8)
+            prefer = "center"
+            min_w = 0.45
+        seg = _choose_opening_segment(
+            floor_pillars, along_u, fixed, a, b, des_w,
+            prefer=prefer, min_width=min_w, extra_blocked=blocked_by_side[side]
+        )
+        if not seg:
+            return
+        s0, s1, actual_mode = seg
+        blocked_by_side[side].append((s0 - OPENING_GAP_M, s1 + OPENING_GAP_M))
+        p, q = ((s0, fixed), (s1, fixed)) if along_u else ((fixed, s0), (fixed, s1))
         out.append((kind, p, q, height, sill))
+        if kind == "door":
+            r.setdefault("_door_modes", {})[_mode_key(p, q)] = actual_mode
 
     if t == "corridor":
         if r["floor"] == 1 and v0 < 1e-6:
-            add("door", "front", 1.1, door_h)
+            add("door", "front", 1.1, door_h, prefer="center", is_main_entry=True)
         return out
     if t == "garage":
         if v0 < 1e-6:
-            add("door", "front", 2.7, door_h)
+            add("door", "front", 2.6, door_h, prefer="center")
         return out
-    if "hall" in r:  # entrance from the road, then through to the corridor behind
-        add("door", "front", 1.1, door_h)
-        mid = (r["hall"][0] + r["hall"][1]) / 2
-        out.append(("door", (mid - 0.45, v1), (mid + 0.45, v1), door_h, 0.0))
+    if "hall" in r:
+        add("door", "front", 1.1, door_h, prefer="center", is_main_entry=True)
+        add("door", "back", 0.9, door_h, prefer="center", range_override=(r["hall"][0], r["hall"][1]))
         for side, edge in (("left", u0 < 1e-6), ("right", u1 > U - 1e-6)):
             if edge:
-                add("window", side, 1.8, min(1.2, wall_h - 0.9), 0.9)
+                add("window", side, 1.8, min(1.2, wall_h - 0.9), 0.9, prefer="center")
         return out
-    # the wall shared with the corridor (no-corridor plans add doors separately)
+
     inner = "right" if (u0 < 1e-6 and u1 < U - 1e-6) else "left"
     if not r.get("open"):
-        add("door", inner, 0.75 if t == "bathroom" else 0.9, door_h)
+        add("door", inner, 0.75 if t == "bathroom" else 0.9, door_h, prefer="auto")
     if t == "balcony":
         return out
 
@@ -364,8 +723,9 @@ def openings(r, inp, U, V, k):
         elif inp["weather"] == "humid":
             factor = 1.15
         sill = 1.5 if t == "bathroom" else 0.9
-        add("window", side, width * factor, min(0.6 if t == "bathroom" else 1.2, wall_h - sill), sill)
+        add("window", side, width * factor, min(0.6 if t == "bathroom" else 1.2, wall_h - sill), sill, prefer="center")
     return out
+
 
 
 def climate_notes(inp):
@@ -388,6 +748,9 @@ def build_design(inp, box, U, V, local, tight):
         return round(metres / k, 3)
 
     rooms, counts, small = [], {}, []
+    pillars_local = compute_pillars_local(local, U, V, inp["floors"])
+    if any(r.get("open") for r in local):
+        connect_rooms(local, U, V, pillars_local)
     local.sort(key=lambda r: (r["floor"], r["v0"], r["u0"]))
     for n, r in enumerate(local, 1):
         t = r["type"]
@@ -403,7 +766,10 @@ def build_design(inp, box, U, V, local, tight):
                 "x": x0, "y": y0, "width": round(x1 - x0, 3), "height": round(y1 - y0, 3),
                 "doors": [], "windows": []}
         room["area"] = round(room["width"] * room["height"], 2)
-        for kind, p, s, height, sill in openings(r, inp, U, V, k) + r.get("extra", []):
+        fp = [pl for pl in pillars_local if r["floor"] <= pl["top_floor"]]
+        extra_ops = r.get("extra", [])
+        for kind, p, s, height, sill in openings(r, inp, U, V, k, floor_pillars=fp, extra_openings=extra_ops) + extra_ops:
+            _placement = r.get("_door_modes", {}).get(_mode_key(p, s)) if kind == "door" else None
             outside = any(abs(p[i] - s[i]) < 1e-6 and min(abs(p[i]), abs(p[i] - size)) < 1e-6
                           for i, size in ((0, U), (1, V)))
             p, s = to_world(inp["facing"], box, *p), to_world(inp["facing"], box, *s)
@@ -425,6 +791,8 @@ def build_design(inp, box, U, V, local, tight):
             else:
                 item["sill_height"] = q(sill)
                 item["shading_overhang"] = q({"rainy": 0.9, "humid": 0.75, "cold": 0.35, "hot": 0.8}[inp["weather"]])
+            if kind == "door" and _placement:
+                item["placement"] = _placement
             if kind == "door" and r.get("open") and t != "garage":
                 item["connects_to"] = "exterior" if outside else r.get("to", "exterior")
             items.append(item)
@@ -506,7 +874,17 @@ def build_design(inp, box, U, V, local, tight):
              - 8 * sum(max(0, s - 1.6) for s in shapes) / max(len(shapes), 1)
              - 0.4 * max(0, summary["circulation_pct"] - 10) - (0 if near else 6)
              - 8 * sum(w.startswith("Vastu") for w in warnings))
-    return {"score": max(0, round(score)), "summary": summary, "rooms": rooms}
+    pillars = []
+    for idx, p in enumerate(pillars_local, 1):
+        wx, wy = to_world(inp["facing"], box, p["u"], p["v"])
+        pillars.append({
+            "id": f"P{idx:02d}", "x": q(wx), "y": q(wy), "size": q(PILLAR_SIZE_M),
+            "kind": p["kind"], "floors": p["floors"], "top_floor": p["top_floor"],
+            "grounded": True, "inside_ground_room": p["inside_ground_room"], "reason": p["reason"],
+        })
+    summary["pillar_count"] = len(pillars)
+    summary["transfer_pillar_count"] = sum(1 for p in pillars if p["kind"] == "transfer")
+    return {"score": max(0, round(score)), "summary": summary, "rooms": rooms, "pillars": pillars}
 
 
 def difference(a, b):
@@ -650,6 +1028,7 @@ def build_floor_svg(data, floor):
     inp, unit = data["input"], data["input"]["unit"]
     pw, pl = inp["plot_width"], inp["plot_length"]
     rooms = [r for r in data["rooms"] if r["floor"] == floor]
+    floor_pillars = [p for p in (data.get("pillars") or []) if floor in (p.get("floors") or [1])]
     scale = 640 / max(pw, pl)
     left, top = 60, 100
     side_x = left + pw * scale + 40
@@ -679,7 +1058,11 @@ def build_floor_svg(data, floor):
         f"Setbacks F/R/L/R: {inp['setback_front']:g} / {inp['setback_rear']:g} / "
         f"{inp['setback_left']:g} / {inp['setback_right']:g} {unit}",
     ]
-    table_y = top + 40 + len(info) * 17
+    tr_count = sum(1 for p in floor_pillars if p.get("kind") == "transfer")
+    if floor_pillars:
+        info.append(f"Pillars on floor: {len(floor_pillars)} ({tr_count} transfer, grounded from Floor 1)")
+    legend_h = 24 if floor_pillars else 0
+    table_y = top + 40 + len(info) * 17 + legend_h
     width = int(side_x + 470)
     height = int(max(top + pl * scale + 70, table_y + len(rooms) * 18 + 60))
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
@@ -719,6 +1102,16 @@ def build_floor_svg(data, floor):
         for w in r["windows"]:
             a, b, _ = opening_points(r, w)
             s.append(line(pt(*a), pt(*b), "#0284c7", 5))
+    for p in floor_pillars:
+        sz = float(p.get("size", PILLAR_SIZE_M / k))
+        px0, py0 = p["x"] - sz / 2.0, p["y"] - sz / 2.0
+        is_tr = p.get("kind") == "transfer"
+        p_fill = "#dc2626" if is_tr else "#1e293b"
+        p_stroke = "#7f1d1d" if is_tr else "#0f172a"
+        s.append(rect(px0, py0, sz, sz, p_fill, p_stroke, 1.2))
+        if is_tr:
+            s.append(line(pt(px0, py0), pt(px0 + sz, py0 + sz), "#fef2f2", 1.0))
+            s.append(line(pt(px0, py0 + sz), pt(px0 + sz, py0), "#fef2f2", 1.0))
     for r in rooms:
         cx, cy = pt(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
         w_px, h_px = r["width"] * scale, r["height"] * scale
@@ -731,6 +1124,14 @@ def build_floor_svg(data, floor):
 
     for i, row in enumerate(info):
         s.append(text(side_x, top + 12 + i * 17, row, 12))
+    if floor_pillars:
+        ly = top + 12 + len(info) * 17 + 4
+        s.append(f'<rect x="{side_x:.1f}" y="{ly - 9:.1f}" width="10" height="10" fill="#1e293b" stroke="#0f172a" stroke-width="1"/>')
+        s.append(text(side_x + 15, ly, "Column (corner/grid)", 10.5))
+        s.append(f'<rect x="{side_x + 135:.1f}" y="{ly - 9:.1f}" width="10" height="10" fill="#dc2626" stroke="#7f1d1d" stroke-width="1"/>')
+        s.append(f'<line x1="{side_x + 135:.1f}" y1="{ly - 9:.1f}" x2="{side_x + 145:.1f}" y2="{ly + 1:.1f}" stroke="#fef2f2" stroke-width="1"/>')
+        s.append(f'<line x1="{side_x + 135:.1f}" y1="{ly + 1:.1f}" x2="{side_x + 145:.1f}" y2="{ly - 9:.1f}" stroke="#fef2f2" stroke-width="1"/>')
+        s.append(text(side_x + 150, ly, "Transfer pillar (supports upper floor)", 10.5))
     cols = (0, 36, 150, 200, 250, 305, 360, 415, 445)
     heads = ("ID", "Room", "X", "Y", "Width", "Height", "Area", "Doors", "Win")
     s += [text(side_x + c, table_y, h, weight=700) for c, h in zip(cols, heads)]
