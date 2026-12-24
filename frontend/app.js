@@ -1,5 +1,6 @@
 const API_BASE = ((window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") ? "http://127.0.0.1:8002" : "https://pyxelplot-backend.onrender.com");
 let currentData = null;
+const MAX_OPTIONS = 5;
 
 const el = (id) => document.getElementById(id);
 
@@ -157,22 +158,29 @@ function thumbnail(option) {
   const { plot_width: w, plot_length: h } = option.summary;
   const rects = option.rooms.filter((r) => r.floor === 1).map((r) =>
     `<rect x="${Number(r.x)}" y="${h - r.y - r.height}" width="${Number(r.width)}" height="${Number(r.height)}" fill="${PLAN_FILL[r.type] || "#eef2f8"}" stroke="#14213d" stroke-width="${w / 150}"/>`).join("");
-  return `<svg viewBox="0 0 ${Number(w)} ${Number(h)}" aria-hidden="true">${rects}</svg>`;
+  const ps = Math.max(w, h) / 48;
+  const dots = (option.pillars || []).filter((p) => (p.floors || [1]).includes(1)).map((p) =>
+    `<rect x="${Number(p.x) - ps / 2}" y="${h - Number(p.y) - ps / 2}" width="${ps}" height="${ps}" fill="${p.kind === "transfer" ? "#dc2626" : "#0f172a"}"/>`).join("");
+  return `<svg viewBox="0 0 ${Number(w)} ${Number(h)}" aria-hidden="true">${rects}${dots}</svg>`;
 }
 
 function renderOptions(data) {
   const options = data.options || [];
-  el("optionBar").innerHTML = options.map((o, i) =>
-    `<button type="button" class="option-card${i === (data.selected || 0) ? " active" : ""}" data-i="${i}">
+  el("optionBar").innerHTML = options.map((o, i) => {
+    const pList = Array.isArray(o.pillars) ? o.pillars : [];
+    const tr = pList.filter((p) => p.kind === "transfer").length;
+    const pLabel = pList.length ? `<span>${esc(pList.length)} pillars${tr ? ` (${esc(tr)} transfer)` : ""}</span>` : "";
+    return `<button type="button" class="option-card${i === (data.selected || 0) ? " active" : ""}" data-i="${i}">
       ${thumbnail(o)}<strong>Design ${i + 1}: ${esc(o.name)}</strong>
-      <span>Score ${esc(o.score)}/100</span>${(o.summary.warnings || []).some((w) => /shrunk|minimum/.test(w)) ? "<span>Some rooms are tight</span>" : ""}<span>Corridor ${esc(o.summary.circulation_pct)}% of floor area</span>
-      <span>Window to room area ${esc(o.summary.daylight_pct)}%</span></button>`).join("");
-  el("moreBtn").classList.toggle("hidden", !data.has_more);
+      <span>Score ${esc(o.score)}/100</span>${(o.summary.warnings || []).some((w) => /shrunk|minimum/.test(w)) ? "<span>Some rooms are tight</span>" : ""}${pLabel}<span>Corridor ${esc(o.summary.circulation_pct)}% of floor area</span>
+      <span>Window to room area ${esc(o.summary.daylight_pct)}%</span></button>`;
+  }).join("");
+  el("moreBtn").classList.toggle("hidden", !data.has_more || options.length >= MAX_OPTIONS);
 }
 
 function selectOption(index) {
-  const { summary, rooms } = currentData.options[index];
-  const data = { ...currentData, summary, rooms, selected: index };
+  const { summary, rooms, pillars } = currentData.options[index];
+  const data = { ...currentData, summary, rooms, pillars: pillars || [], selected: index };
   renderDesign(data);
   saveDesign(data);
 }
@@ -180,23 +188,30 @@ function selectOption(index) {
 async function showMore() {
   const btn = el("moreBtn");
   const start = currentData.options.length;
+  if (start >= MAX_OPTIONS) {
+    currentData.has_more = false;
+    renderOptions(currentData);
+    return;
+  }
+  const need = Math.min(2, MAX_OPTIONS - start);
   const input = currentData.input;
   btn.disabled = true;
-  setStatus("Drawing 2 more designs…");
+  setStatus(`Drawing ${need} more design${need === 1 ? "" : "s"}…`);
   try {
     const res = await fetch(`${API_BASE}/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, option_offset: start, option_count: 2 }),
+      body: JSON.stringify({ ...input, option_offset: start, option_count: need }),
     });
     const extra = await res.json();
     if (!res.ok) throw new Error(extra.error || `HTTP ${res.status}`);
     if (currentData.input !== input) return;
-    currentData.options.push(...extra.options);
-    currentData.has_more = extra.has_more;
-    if (extra.options.length) selectOption(start);
+    const added = (extra.options || []).slice(0, need);
+    currentData.options.push(...added);
+    currentData.has_more = Boolean(extra.has_more) && currentData.options.length < MAX_OPTIONS;
+    if (added.length) selectOption(start);
     else renderOptions(currentData);
-    setStatus(extra.options.length ? `Added ${extra.options.length} more.` : "No more distinct designs for these inputs.", "ok");
+    setStatus(added.length ? `Added ${added.length} more (${currentData.options.length} of ${MAX_OPTIONS} total).` : "No more distinct designs for these inputs.", "ok");
   } catch (err) {
     setStatus(`Backend error: ${err.message}`, "err");
   } finally {
@@ -225,6 +240,7 @@ function renderDesign(data) {
     ["Buildable Footprint", s.buildable_width != null ? `${s.buildable_width} × ${s.buildable_length} ${unit}` : "—"],
     ["Total Built Area", s.total_built_area != null ? `${s.total_built_area} ${unit}²` : "—"],
     ["Floors", s.floors ?? "—"],
+    ["Pillars", Array.isArray(data.pillars) ? `${data.pillars.length} (${data.pillars.filter((p) => p.kind === "transfer").length} transfer)` : (s.pillar_count != null ? `${s.pillar_count} (${s.transfer_pillar_count || 0} transfer)` : "—")],
     ["Foundation", s.foundation_type ?? "—"],
     ["Roof System", s.roof_type ?? "—"],
   ];

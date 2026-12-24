@@ -8,11 +8,11 @@
     "plot_width": 12.0,
     "plot_length": 15.0,
     "slope_angle_deg": 0.0,
-    "bedrooms": 3,
-    "bathrooms": 2,
-    "floors": 1,
-    "living_rooms": 1,
-    "kitchens": 1,
+    "bedrooms": 5,
+    "bathrooms": 4,
+    "floors": 3,
+    "living_rooms": 2,
+    "kitchens": 2,
     "parking_spaces": 1,
     "setback_front": 1.5,
     "setback_rear": 1.0,
@@ -26,6 +26,3345 @@
     "location": "Hyderabad, India",
     "user_notes": ""
   },
+  "options": [
+    {
+      "score": 99,
+      "summary": {
+        "unit": "m",
+        "plot_width": 12.0,
+        "plot_length": 15.0,
+        "facing": "north",
+        "location": "Hyderabad, India",
+        "terrain": "flat",
+        "slope_angle_deg": 0.0,
+        "weather": "hot",
+        "architectural_style": "modern",
+        "floors": 3,
+        "wall_height": 3.0,
+        "plot_area": 180.0,
+        "buildable_width": 10.0,
+        "buildable_length": 12.5,
+        "buildable_area": 125.0,
+        "total_built_area": 375.0,
+        "floor_height": 3.0,
+        "vastu_preference": false,
+        "foundation_type": "Reinforced Concrete Slab-on-Grade",
+        "roof_type": "Flat Cool Roof with Parapet & Insulation",
+        "climate_recommendations": [
+          "Hot: west windows are narrowed; add external shading and roof insulation."
+        ],
+        "warnings": [],
+        "ground_coverage_pct": 69.4,
+        "floor_area_ratio": 2.08,
+        "circulation_pct": 12.0,
+        "daylight_pct": 14.3,
+        "pillar_count": 20,
+        "transfer_pillar_count": 0
+      },
+      "rooms": [
+        {
+          "id": "R01",
+          "type": "living_room",
+          "label": "Living Room 1",
+          "floor": 1,
+          "x": 6.6,
+          "y": 9.512,
+          "width": 4.4,
+          "height": 3.988,
+          "doors": [
+            {
+              "id": "R01-D1",
+              "wall": "west",
+              "offset": 2.878,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R01-W1",
+              "wall": "east",
+              "offset": 1.166,
+              "width": 1.724,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R01-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.724,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 17.55
+        },
+        {
+          "id": "R02",
+          "type": "corridor",
+          "label": "Corridor",
+          "floor": 1,
+          "x": 5.4,
+          "y": 1.0,
+          "width": 1.2,
+          "height": 12.5,
+          "doors": [
+            {
+              "id": "R02-D1",
+              "wall": "north",
+              "offset": 0.16,
+              "width": 0.88,
+              "height": 2.1,
+              "connects_to": "exterior",
+              "placement": "center"
+            }
+          ],
+          "windows": [],
+          "area": 15.0
+        },
+        {
+          "id": "R03",
+          "type": "garage",
+          "label": "Parking 1",
+          "floor": 1,
+          "x": 1.0,
+          "y": 8.874,
+          "width": 4.4,
+          "height": 4.626,
+          "doors": [
+            {
+              "id": "R03-D1",
+              "wall": "north",
+              "offset": 0.9,
+              "width": 2.6,
+              "height": 2.1,
+              "connects_to": "exterior",
+              "placement": "center"
+            }
+          ],
+          "windows": [],
+          "area": 20.35
+        },
+        {
+          "id": "R04",
+          "type": "dining",
+          "label": "Dining Room",
+          "floor": 1,
+          "x": 6.6,
+          "y": 6.756,
+          "width": 4.4,
+          "height": 2.756,
+          "doors": [
+            {
+              "id": "R04-D1",
+              "wall": "west",
+              "offset": 1.714,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R04-W1",
+              "wall": "east",
+              "offset": 0.55,
+              "width": 1.724,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 12.13
+        },
+        {
+          "id": "R05",
+          "type": "living_room",
+          "label": "Living Room 2",
+          "floor": 1,
+          "x": 1.0,
+          "y": 5.203,
+          "width": 4.4,
+          "height": 3.671,
+          "doors": [
+            {
+              "id": "R05-D1",
+              "wall": "east",
+              "offset": 2.409,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "center"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R05-W1",
+              "wall": "west",
+              "offset": 0.463,
+              "width": 1.121,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 16.15
+        },
+        {
+          "id": "R06",
+          "type": "kitchen",
+          "label": "Kitchen 1",
+          "floor": 1,
+          "x": 6.6,
+          "y": 4.0,
+          "width": 4.4,
+          "height": 2.756,
+          "doors": [
+            {
+              "id": "R06-D1",
+              "wall": "west",
+              "offset": 1.646,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R06-W1",
+              "wall": "east",
+              "offset": 0.515,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 12.13
+        },
+        {
+          "id": "R07",
+          "type": "kitchen",
+          "label": "Kitchen 2",
+          "floor": 1,
+          "x": 1.0,
+          "y": 2.626,
+          "width": 4.4,
+          "height": 2.577,
+          "doors": [
+            {
+              "id": "R07-D1",
+              "wall": "east",
+              "offset": 1.467,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R07-W1",
+              "wall": "west",
+              "offset": 0.623,
+              "width": 1.121,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 11.34
+        },
+        {
+          "id": "R08",
+          "type": "staircase",
+          "label": "Staircase",
+          "floor": 1,
+          "x": 6.6,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 3.0,
+          "doors": [
+            {
+              "id": "R08-D1",
+              "wall": "west",
+              "offset": 1.89,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R08-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R08-W2",
+              "wall": "south",
+              "offset": 1.625,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 13.2
+        },
+        {
+          "id": "R09",
+          "type": "bathroom",
+          "label": "Bathroom 1",
+          "floor": 1,
+          "x": 1.0,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 1.626,
+          "doors": [
+            {
+              "id": "R09-D1",
+              "wall": "east",
+              "offset": 0.776,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R09-W1",
+              "wall": "west",
+              "offset": 0.694,
+              "width": 0.448,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R09-W2",
+              "wall": "south",
+              "offset": 1.855,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 7.15
+        },
+        {
+          "id": "R10",
+          "type": "bedroom",
+          "label": "Bedroom 1",
+          "floor": 2,
+          "x": 6.6,
+          "y": 6.54,
+          "width": 4.4,
+          "height": 6.96,
+          "doors": [
+            {
+              "id": "R10-D1",
+              "wall": "west",
+              "offset": 5.85,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R10-W1",
+              "wall": "east",
+              "offset": 4.138,
+              "width": 1.724,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R10-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.724,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 30.62
+        },
+        {
+          "id": "R11",
+          "type": "corridor",
+          "label": "Corridor",
+          "floor": 2,
+          "x": 5.4,
+          "y": 1.0,
+          "width": 1.2,
+          "height": 12.5,
+          "doors": [],
+          "windows": [],
+          "area": 15.0
+        },
+        {
+          "id": "R12",
+          "type": "bedroom",
+          "label": "Bedroom 2",
+          "floor": 2,
+          "x": 1.0,
+          "y": 8.54,
+          "width": 4.4,
+          "height": 4.96,
+          "doors": [
+            {
+              "id": "R12-D1",
+              "wall": "east",
+              "offset": 3.85,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R12-W1",
+              "wall": "west",
+              "offset": 2.086,
+              "width": 1.122,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R12-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 21.82
+        },
+        {
+          "id": "R13",
+          "type": "bathroom",
+          "label": "Bathroom 2",
+          "floor": 2,
+          "x": 1.0,
+          "y": 6.5,
+          "width": 4.4,
+          "height": 2.04,
+          "doors": [
+            {
+              "id": "R13-D1",
+              "wall": "east",
+              "offset": 1.125,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "center"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R13-W1",
+              "wall": "west",
+              "offset": 1.276,
+              "width": 0.448,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 8.98
+        },
+        {
+          "id": "R14",
+          "type": "bathroom",
+          "label": "Bathroom 3",
+          "floor": 2,
+          "x": 6.6,
+          "y": 4.0,
+          "width": 4.4,
+          "height": 2.54,
+          "doors": [
+            {
+              "id": "R14-D1",
+              "wall": "west",
+              "offset": 1.69,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R14-W1",
+              "wall": "east",
+              "offset": 1.03,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 11.18
+        },
+        {
+          "id": "R15",
+          "type": "master_bedroom",
+          "label": "Master Bedroom",
+          "floor": 2,
+          "x": 1.0,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 5.5,
+          "doors": [
+            {
+              "id": "R15-D1",
+              "wall": "east",
+              "offset": 4.506,
+              "width": 0.901,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "center"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R15-W1",
+              "wall": "west",
+              "offset": 1.541,
+              "width": 1.121,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R15-W2",
+              "wall": "south",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 24.2
+        },
+        {
+          "id": "R16",
+          "type": "staircase",
+          "label": "Staircase",
+          "floor": 2,
+          "x": 6.6,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 3.0,
+          "doors": [
+            {
+              "id": "R16-D1",
+              "wall": "west",
+              "offset": 1.89,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R16-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R16-W2",
+              "wall": "south",
+              "offset": 1.625,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 13.2
+        },
+        {
+          "id": "R17",
+          "type": "balcony",
+          "label": "Balcony",
+          "floor": 3,
+          "x": 6.6,
+          "y": 9.58,
+          "width": 4.4,
+          "height": 3.92,
+          "doors": [
+            {
+              "id": "R17-D1",
+              "wall": "west",
+              "offset": 2.81,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [],
+          "area": 17.25
+        },
+        {
+          "id": "R18",
+          "type": "corridor",
+          "label": "Corridor",
+          "floor": 3,
+          "x": 5.4,
+          "y": 1.0,
+          "width": 1.2,
+          "height": 12.5,
+          "doors": [],
+          "windows": [],
+          "area": 15.0
+        },
+        {
+          "id": "R19",
+          "type": "bedroom",
+          "label": "Bedroom 3",
+          "floor": 3,
+          "x": 1.0,
+          "y": 7.25,
+          "width": 4.4,
+          "height": 6.25,
+          "doors": [
+            {
+              "id": "R19-D1",
+              "wall": "east",
+              "offset": 5.14,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R19-W1",
+              "wall": "west",
+              "offset": 3.376,
+              "width": 1.122,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R19-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 27.5
+        },
+        {
+          "id": "R20",
+          "type": "bathroom",
+          "label": "Bathroom 4",
+          "floor": 3,
+          "x": 6.6,
+          "y": 4.0,
+          "width": 4.4,
+          "height": 5.58,
+          "doors": [
+            {
+              "id": "R20-D1",
+              "wall": "west",
+              "offset": 4.62,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R20-W1",
+              "wall": "east",
+              "offset": 3.823,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 24.55
+        },
+        {
+          "id": "R21",
+          "type": "bedroom",
+          "label": "Bedroom 4",
+          "floor": 3,
+          "x": 1.0,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 6.25,
+          "doors": [
+            {
+              "id": "R21-D1",
+              "wall": "east",
+              "offset": 5.14,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R21-W1",
+              "wall": "west",
+              "offset": 1.541,
+              "width": 1.121,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R21-W2",
+              "wall": "south",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 27.5
+        },
+        {
+          "id": "R22",
+          "type": "staircase",
+          "label": "Staircase",
+          "floor": 3,
+          "x": 6.6,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 3.0,
+          "doors": [
+            {
+              "id": "R22-D1",
+              "wall": "west",
+              "offset": 1.89,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R22-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R22-W2",
+              "wall": "south",
+              "offset": 1.625,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 13.2
+        }
+      ],
+      "pillars": [
+        {
+          "id": "P01",
+          "x": 11.0,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        },
+        {
+          "id": "P02",
+          "x": 6.6,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P03",
+          "x": 5.4,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P04",
+          "x": 1.0,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        },
+        {
+          "id": "P05",
+          "x": 11.0,
+          "y": 9.58,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P06",
+          "x": 6.6,
+          "y": 9.58,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P07",
+          "x": 5.4,
+          "y": 8.874,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P08",
+          "x": 1.0,
+          "y": 8.874,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P09",
+          "x": 5.4,
+          "y": 7.25,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P10",
+          "x": 1.0,
+          "y": 7.25,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P11",
+          "x": 11.0,
+          "y": 6.756,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P12",
+          "x": 6.6,
+          "y": 6.756,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P13",
+          "x": 5.4,
+          "y": 5.203,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P14",
+          "x": 1.0,
+          "y": 5.203,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P15",
+          "x": 11.0,
+          "y": 4.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P16",
+          "x": 6.6,
+          "y": 4.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P17",
+          "x": 11.0,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        },
+        {
+          "id": "P18",
+          "x": 6.6,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P19",
+          "x": 5.4,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P20",
+          "x": 1.0,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        }
+      ],
+      "name": "Central corridor"
+    },
+    {
+      "score": 99,
+      "summary": {
+        "unit": "m",
+        "plot_width": 12.0,
+        "plot_length": 15.0,
+        "facing": "north",
+        "location": "Hyderabad, India",
+        "terrain": "flat",
+        "slope_angle_deg": 0.0,
+        "weather": "hot",
+        "architectural_style": "modern",
+        "floors": 3,
+        "wall_height": 3.0,
+        "plot_area": 180.0,
+        "buildable_width": 10.0,
+        "buildable_length": 12.5,
+        "buildable_area": 125.0,
+        "total_built_area": 375.0,
+        "floor_height": 3.0,
+        "vastu_preference": false,
+        "foundation_type": "Reinforced Concrete Slab-on-Grade",
+        "roof_type": "Flat Cool Roof with Parapet & Insulation",
+        "climate_recommendations": [
+          "Hot: west windows are narrowed; add external shading and roof insulation."
+        ],
+        "warnings": [],
+        "ground_coverage_pct": 69.4,
+        "floor_area_ratio": 2.08,
+        "circulation_pct": 10.6,
+        "daylight_pct": 12.6,
+        "pillar_count": 22,
+        "transfer_pillar_count": 0
+      },
+      "rooms": [
+        {
+          "id": "R01",
+          "type": "garage",
+          "label": "Parking 1",
+          "floor": 1,
+          "x": 8.0,
+          "y": 9.0,
+          "width": 3.0,
+          "height": 4.5,
+          "doors": [
+            {
+              "id": "R01-D1",
+              "wall": "north",
+              "offset": 0.2,
+              "width": 2.6,
+              "height": 2.1,
+              "connects_to": "exterior",
+              "placement": "center"
+            }
+          ],
+          "windows": [],
+          "area": 13.5
+        },
+        {
+          "id": "R02",
+          "type": "living_room",
+          "label": "Living Room 1",
+          "floor": 1,
+          "x": 1.0,
+          "y": 9.0,
+          "width": 7.0,
+          "height": 4.5,
+          "doors": [
+            {
+              "id": "R02-D1",
+              "wall": "north",
+              "offset": 1.65,
+              "width": 1.1,
+              "height": 2.1,
+              "connects_to": "exterior",
+              "placement": "center"
+            },
+            {
+              "id": "R02-D2",
+              "wall": "south",
+              "offset": 4.56,
+              "width": 0.88,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "center"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R02-W1",
+              "wall": "west",
+              "offset": 1.35,
+              "width": 1.8,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 31.5
+        },
+        {
+          "id": "R03",
+          "type": "dining",
+          "label": "Dining Room",
+          "floor": 1,
+          "x": 6.6,
+          "y": 6.5,
+          "width": 4.4,
+          "height": 2.5,
+          "doors": [
+            {
+              "id": "R03-D1",
+              "wall": "west",
+              "offset": 1.39,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R03-W1",
+              "wall": "east",
+              "offset": 0.513,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 11.0
+        },
+        {
+          "id": "R04",
+          "type": "corridor",
+          "label": "Corridor",
+          "floor": 1,
+          "x": 5.4,
+          "y": 1.0,
+          "width": 1.2,
+          "height": 8.0,
+          "doors": [],
+          "windows": [],
+          "area": 9.6
+        },
+        {
+          "id": "R05",
+          "type": "living_room",
+          "label": "Living Room 2",
+          "floor": 1,
+          "x": 1.0,
+          "y": 5.257,
+          "width": 4.4,
+          "height": 3.743,
+          "doors": [
+            {
+              "id": "R05-D1",
+              "wall": "east",
+              "offset": 2.633,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R05-W1",
+              "wall": "west",
+              "offset": 0.436,
+              "width": 1.121,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 16.47
+        },
+        {
+          "id": "R06",
+          "type": "kitchen",
+          "label": "Kitchen 1",
+          "floor": 1,
+          "x": 6.6,
+          "y": 4.0,
+          "width": 4.4,
+          "height": 2.5,
+          "doors": [
+            {
+              "id": "R06-D1",
+              "wall": "west",
+              "offset": 1.43,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R06-W1",
+              "wall": "east",
+              "offset": 0.407,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 11.0
+        },
+        {
+          "id": "R07",
+          "type": "kitchen",
+          "label": "Kitchen 2",
+          "floor": 1,
+          "x": 1.0,
+          "y": 2.639,
+          "width": 4.4,
+          "height": 2.618,
+          "doors": [
+            {
+              "id": "R07-D1",
+              "wall": "east",
+              "offset": 1.508,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R07-W1",
+              "wall": "west",
+              "offset": 0.644,
+              "width": 1.121,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 11.52
+        },
+        {
+          "id": "R08",
+          "type": "staircase",
+          "label": "Staircase",
+          "floor": 1,
+          "x": 6.6,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 3.0,
+          "doors": [
+            {
+              "id": "R08-D1",
+              "wall": "west",
+              "offset": 1.89,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R08-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R08-W2",
+              "wall": "south",
+              "offset": 1.625,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 13.2
+        },
+        {
+          "id": "R09",
+          "type": "bathroom",
+          "label": "Bathroom 1",
+          "floor": 1,
+          "x": 1.0,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 1.639,
+          "doors": [
+            {
+              "id": "R09-D1",
+              "wall": "east",
+              "offset": 0.789,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R09-W1",
+              "wall": "west",
+              "offset": 0.7,
+              "width": 0.449,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R09-W2",
+              "wall": "south",
+              "offset": 1.855,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 7.21
+        },
+        {
+          "id": "R10",
+          "type": "bedroom",
+          "label": "Bedroom 1",
+          "floor": 2,
+          "x": 6.6,
+          "y": 6.54,
+          "width": 4.4,
+          "height": 6.96,
+          "doors": [
+            {
+              "id": "R10-D1",
+              "wall": "west",
+              "offset": 5.85,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R10-W1",
+              "wall": "east",
+              "offset": 4.138,
+              "width": 1.724,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R10-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.724,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 30.62
+        },
+        {
+          "id": "R11",
+          "type": "corridor",
+          "label": "Corridor",
+          "floor": 2,
+          "x": 5.4,
+          "y": 1.0,
+          "width": 1.2,
+          "height": 12.5,
+          "doors": [],
+          "windows": [],
+          "area": 15.0
+        },
+        {
+          "id": "R12",
+          "type": "bedroom",
+          "label": "Bedroom 2",
+          "floor": 2,
+          "x": 1.0,
+          "y": 8.54,
+          "width": 4.4,
+          "height": 4.96,
+          "doors": [
+            {
+              "id": "R12-D1",
+              "wall": "east",
+              "offset": 3.85,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R12-W1",
+              "wall": "west",
+              "offset": 2.149,
+              "width": 1.122,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R12-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 21.82
+        },
+        {
+          "id": "R13",
+          "type": "bathroom",
+          "label": "Bathroom 2",
+          "floor": 2,
+          "x": 1.0,
+          "y": 6.5,
+          "width": 4.4,
+          "height": 2.04,
+          "doors": [
+            {
+              "id": "R13-D1",
+              "wall": "east",
+              "offset": 1.125,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "center"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R13-W1",
+              "wall": "west",
+              "offset": 1.276,
+              "width": 0.448,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 8.98
+        },
+        {
+          "id": "R14",
+          "type": "bathroom",
+          "label": "Bathroom 3",
+          "floor": 2,
+          "x": 6.6,
+          "y": 4.0,
+          "width": 4.4,
+          "height": 2.54,
+          "doors": [
+            {
+              "id": "R14-D1",
+              "wall": "west",
+              "offset": 1.58,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R14-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 11.18
+        },
+        {
+          "id": "R15",
+          "type": "master_bedroom",
+          "label": "Master Bedroom",
+          "floor": 2,
+          "x": 1.0,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 5.5,
+          "doors": [
+            {
+              "id": "R15-D1",
+              "wall": "east",
+              "offset": 4.533,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "center"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R15-W1",
+              "wall": "west",
+              "offset": 1.568,
+              "width": 1.121,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R15-W2",
+              "wall": "south",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 24.2
+        },
+        {
+          "id": "R16",
+          "type": "staircase",
+          "label": "Staircase",
+          "floor": 2,
+          "x": 6.6,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 3.0,
+          "doors": [
+            {
+              "id": "R16-D1",
+              "wall": "west",
+              "offset": 1.89,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R16-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R16-W2",
+              "wall": "south",
+              "offset": 1.625,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 13.2
+        },
+        {
+          "id": "R17",
+          "type": "balcony",
+          "label": "Balcony",
+          "floor": 3,
+          "x": 6.6,
+          "y": 9.58,
+          "width": 4.4,
+          "height": 3.92,
+          "doors": [
+            {
+              "id": "R17-D1",
+              "wall": "west",
+              "offset": 2.81,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [],
+          "area": 17.25
+        },
+        {
+          "id": "R18",
+          "type": "corridor",
+          "label": "Corridor",
+          "floor": 3,
+          "x": 5.4,
+          "y": 1.0,
+          "width": 1.2,
+          "height": 12.5,
+          "doors": [],
+          "windows": [],
+          "area": 15.0
+        },
+        {
+          "id": "R19",
+          "type": "bedroom",
+          "label": "Bedroom 3",
+          "floor": 3,
+          "x": 1.0,
+          "y": 7.25,
+          "width": 4.4,
+          "height": 6.25,
+          "doors": [
+            {
+              "id": "R19-D1",
+              "wall": "east",
+              "offset": 5.14,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R19-W1",
+              "wall": "west",
+              "offset": 3.439,
+              "width": 1.122,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R19-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 27.5
+        },
+        {
+          "id": "R20",
+          "type": "bathroom",
+          "label": "Bathroom 4",
+          "floor": 3,
+          "x": 6.6,
+          "y": 4.0,
+          "width": 4.4,
+          "height": 5.58,
+          "doors": [
+            {
+              "id": "R20-D1",
+              "wall": "west",
+              "offset": 4.04,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R20-W1",
+              "wall": "east",
+              "offset": 3.715,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 24.55
+        },
+        {
+          "id": "R21",
+          "type": "bedroom",
+          "label": "Bedroom 4",
+          "floor": 3,
+          "x": 1.0,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 6.25,
+          "doors": [
+            {
+              "id": "R21-D1",
+              "wall": "east",
+              "offset": 5.14,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R21-W1",
+              "wall": "west",
+              "offset": 1.568,
+              "width": 1.121,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R21-W2",
+              "wall": "south",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 27.5
+        },
+        {
+          "id": "R22",
+          "type": "staircase",
+          "label": "Staircase",
+          "floor": 3,
+          "x": 6.6,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 3.0,
+          "doors": [
+            {
+              "id": "R22-D1",
+              "wall": "west",
+              "offset": 1.89,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R22-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R22-W2",
+              "wall": "south",
+              "offset": 1.625,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 13.2
+        }
+      ],
+      "pillars": [
+        {
+          "id": "P01",
+          "x": 11.0,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        },
+        {
+          "id": "P02",
+          "x": 8.0,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1
+          ],
+          "top_floor": 1,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Supports parking bay divider wall"
+        },
+        {
+          "id": "P03",
+          "x": 6.6,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P04",
+          "x": 5.4,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P05",
+          "x": 1.0,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        },
+        {
+          "id": "P06",
+          "x": 11.0,
+          "y": 9.58,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P07",
+          "x": 8.0,
+          "y": 9.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1
+          ],
+          "top_floor": 1,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Supports parking bay divider wall"
+        },
+        {
+          "id": "P08",
+          "x": 6.6,
+          "y": 9.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P09",
+          "x": 5.4,
+          "y": 9.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P10",
+          "x": 1.0,
+          "y": 9.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P11",
+          "x": 5.4,
+          "y": 7.25,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P12",
+          "x": 1.0,
+          "y": 7.25,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P13",
+          "x": 11.0,
+          "y": 6.54,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P14",
+          "x": 6.6,
+          "y": 6.54,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P15",
+          "x": 5.4,
+          "y": 5.257,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P16",
+          "x": 1.0,
+          "y": 5.257,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P17",
+          "x": 11.0,
+          "y": 4.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P18",
+          "x": 6.6,
+          "y": 4.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P19",
+          "x": 11.0,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        },
+        {
+          "id": "P20",
+          "x": 6.6,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P21",
+          "x": 5.4,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P22",
+          "x": 1.0,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        }
+      ],
+      "name": "Wide front living room"
+    },
+    {
+      "score": 99,
+      "summary": {
+        "unit": "m",
+        "plot_width": 12.0,
+        "plot_length": 15.0,
+        "facing": "north",
+        "location": "Hyderabad, India",
+        "terrain": "flat",
+        "slope_angle_deg": 0.0,
+        "weather": "hot",
+        "architectural_style": "modern",
+        "floors": 3,
+        "wall_height": 3.0,
+        "plot_area": 180.0,
+        "buildable_width": 10.0,
+        "buildable_length": 12.5,
+        "buildable_area": 125.0,
+        "total_built_area": 375.0,
+        "floor_height": 3.0,
+        "vastu_preference": false,
+        "foundation_type": "Reinforced Concrete Slab-on-Grade",
+        "roof_type": "Flat Cool Roof with Parapet & Insulation",
+        "climate_recommendations": [
+          "Hot: west windows are narrowed; add external shading and roof insulation."
+        ],
+        "warnings": [],
+        "ground_coverage_pct": 69.4,
+        "floor_area_ratio": 2.08,
+        "circulation_pct": 12.0,
+        "daylight_pct": 13.3,
+        "pillar_count": 20,
+        "transfer_pillar_count": 0
+      },
+      "rooms": [
+        {
+          "id": "R01",
+          "type": "kitchen",
+          "label": "Kitchen 1",
+          "floor": 1,
+          "x": 6.6,
+          "y": 10.744,
+          "width": 4.4,
+          "height": 2.756,
+          "doors": [
+            {
+              "id": "R01-D1",
+              "wall": "west",
+              "offset": 1.646,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R01-W1",
+              "wall": "east",
+              "offset": 0.515,
+              "width": 1.726,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R01-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.724,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 12.13
+        },
+        {
+          "id": "R02",
+          "type": "corridor",
+          "label": "Corridor",
+          "floor": 1,
+          "x": 5.4,
+          "y": 1.0,
+          "width": 1.2,
+          "height": 12.5,
+          "doors": [
+            {
+              "id": "R02-D1",
+              "wall": "north",
+              "offset": 0.16,
+              "width": 0.88,
+              "height": 2.1,
+              "connects_to": "exterior",
+              "placement": "center"
+            }
+          ],
+          "windows": [],
+          "area": 15.0
+        },
+        {
+          "id": "R03",
+          "type": "garage",
+          "label": "Parking 1",
+          "floor": 1,
+          "x": 1.0,
+          "y": 8.874,
+          "width": 4.4,
+          "height": 4.626,
+          "doors": [
+            {
+              "id": "R03-D1",
+              "wall": "north",
+              "offset": 0.9,
+              "width": 2.6,
+              "height": 2.1,
+              "connects_to": "exterior",
+              "placement": "center"
+            }
+          ],
+          "windows": [],
+          "area": 20.35
+        },
+        {
+          "id": "R04",
+          "type": "dining",
+          "label": "Dining Room",
+          "floor": 1,
+          "x": 6.6,
+          "y": 7.988,
+          "width": 4.4,
+          "height": 2.756,
+          "doors": [
+            {
+              "id": "R04-D1",
+              "wall": "west",
+              "offset": 1.646,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R04-W1",
+              "wall": "east",
+              "offset": 0.516,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 12.13
+        },
+        {
+          "id": "R05",
+          "type": "kitchen",
+          "label": "Kitchen 2",
+          "floor": 1,
+          "x": 1.0,
+          "y": 6.297,
+          "width": 4.4,
+          "height": 2.577,
+          "doors": [
+            {
+              "id": "R05-D1",
+              "wall": "east",
+              "offset": 1.315,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "center"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R05-W1",
+              "wall": "west",
+              "offset": 1.204,
+              "width": 1.122,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 11.34
+        },
+        {
+          "id": "R06",
+          "type": "living_room",
+          "label": "Living Room 1",
+          "floor": 1,
+          "x": 6.6,
+          "y": 4.0,
+          "width": 4.4,
+          "height": 3.988,
+          "doors": [
+            {
+              "id": "R06-D1",
+              "wall": "west",
+              "offset": 2.878,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R06-W1",
+              "wall": "east",
+              "offset": 1.132,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 17.55
+        },
+        {
+          "id": "R07",
+          "type": "living_room",
+          "label": "Living Room 2",
+          "floor": 1,
+          "x": 1.0,
+          "y": 2.626,
+          "width": 4.4,
+          "height": 3.671,
+          "doors": [
+            {
+              "id": "R07-D1",
+              "wall": "east",
+              "offset": 2.671,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R07-W1",
+              "wall": "west",
+              "offset": 1.38,
+              "width": 1.121,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 16.15
+        },
+        {
+          "id": "R08",
+          "type": "staircase",
+          "label": "Staircase",
+          "floor": 1,
+          "x": 6.6,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 3.0,
+          "doors": [
+            {
+              "id": "R08-D1",
+              "wall": "west",
+              "offset": 1.89,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R08-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R08-W2",
+              "wall": "south",
+              "offset": 1.625,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 13.2
+        },
+        {
+          "id": "R09",
+          "type": "bathroom",
+          "label": "Bathroom 1",
+          "floor": 1,
+          "x": 1.0,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 1.626,
+          "doors": [
+            {
+              "id": "R09-D1",
+              "wall": "east",
+              "offset": 0.666,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R09-W1",
+              "wall": "west",
+              "offset": 0.589,
+              "width": 0.448,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R09-W2",
+              "wall": "south",
+              "offset": 1.855,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 7.15
+        },
+        {
+          "id": "R10",
+          "type": "bathroom",
+          "label": "Bathroom 2",
+          "floor": 2,
+          "x": 6.6,
+          "y": 10.96,
+          "width": 4.4,
+          "height": 2.54,
+          "doors": [
+            {
+              "id": "R10-D1",
+              "wall": "west",
+              "offset": 1.58,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R10-W1",
+              "wall": "east",
+              "offset": 0.82,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R10-W2",
+              "wall": "north",
+              "offset": 1.855,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 11.18
+        },
+        {
+          "id": "R11",
+          "type": "corridor",
+          "label": "Corridor",
+          "floor": 2,
+          "x": 5.4,
+          "y": 1.0,
+          "width": 1.2,
+          "height": 12.5,
+          "doors": [],
+          "windows": [],
+          "area": 15.0
+        },
+        {
+          "id": "R12",
+          "type": "master_bedroom",
+          "label": "Master Bedroom",
+          "floor": 2,
+          "x": 1.0,
+          "y": 8.0,
+          "width": 4.4,
+          "height": 5.5,
+          "doors": [
+            {
+              "id": "R12-D1",
+              "wall": "east",
+              "offset": 4.39,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R12-W1",
+              "wall": "west",
+              "offset": 2.626,
+              "width": 1.122,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R12-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 24.2
+        },
+        {
+          "id": "R13",
+          "type": "bedroom",
+          "label": "Bedroom 1",
+          "floor": 2,
+          "x": 6.6,
+          "y": 4.0,
+          "width": 4.4,
+          "height": 6.96,
+          "doors": [
+            {
+              "id": "R13-D1",
+              "wall": "west",
+              "offset": 5.634,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R13-W1",
+              "wall": "east",
+              "offset": 1.132,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 30.62
+        },
+        {
+          "id": "R14",
+          "type": "bathroom",
+          "label": "Bathroom 3",
+          "floor": 2,
+          "x": 1.0,
+          "y": 5.96,
+          "width": 4.4,
+          "height": 2.04,
+          "doors": [
+            {
+              "id": "R14-D1",
+              "wall": "east",
+              "offset": 0.165,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "center"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R14-W1",
+              "wall": "west",
+              "offset": 0.316,
+              "width": 0.448,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 8.98
+        },
+        {
+          "id": "R15",
+          "type": "bedroom",
+          "label": "Bedroom 2",
+          "floor": 2,
+          "x": 1.0,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 4.96,
+          "doors": [
+            {
+              "id": "R15-D1",
+              "wall": "east",
+              "offset": 3.96,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R15-W1",
+              "wall": "west",
+              "offset": 2.837,
+              "width": 1.122,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R15-W2",
+              "wall": "south",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 21.82
+        },
+        {
+          "id": "R16",
+          "type": "staircase",
+          "label": "Staircase",
+          "floor": 2,
+          "x": 6.6,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 3.0,
+          "doors": [
+            {
+              "id": "R16-D1",
+              "wall": "west",
+              "offset": 1.89,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R16-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R16-W2",
+              "wall": "south",
+              "offset": 1.625,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 13.2
+        },
+        {
+          "id": "R17",
+          "type": "balcony",
+          "label": "Balcony",
+          "floor": 3,
+          "x": 6.6,
+          "y": 9.58,
+          "width": 4.4,
+          "height": 3.92,
+          "doors": [
+            {
+              "id": "R17-D1",
+              "wall": "west",
+              "offset": 2.81,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [],
+          "area": 17.25
+        },
+        {
+          "id": "R18",
+          "type": "corridor",
+          "label": "Corridor",
+          "floor": 3,
+          "x": 5.4,
+          "y": 1.0,
+          "width": 1.2,
+          "height": 12.5,
+          "doors": [],
+          "windows": [],
+          "area": 15.0
+        },
+        {
+          "id": "R19",
+          "type": "bedroom",
+          "label": "Bedroom 3",
+          "floor": 3,
+          "x": 1.0,
+          "y": 7.25,
+          "width": 4.4,
+          "height": 6.25,
+          "doors": [
+            {
+              "id": "R19-D1",
+              "wall": "east",
+              "offset": 5.14,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R19-W1",
+              "wall": "west",
+              "offset": 3.376,
+              "width": 1.122,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R19-W2",
+              "wall": "north",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 27.5
+        },
+        {
+          "id": "R20",
+          "type": "bathroom",
+          "label": "Bathroom 4",
+          "floor": 3,
+          "x": 6.6,
+          "y": 4.0,
+          "width": 4.4,
+          "height": 5.58,
+          "doors": [
+            {
+              "id": "R20-D1",
+              "wall": "west",
+              "offset": 4.73,
+              "width": 0.75,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R20-W1",
+              "wall": "east",
+              "offset": 1.649,
+              "width": 0.69,
+              "height": 0.6,
+              "sill_height": 1.5,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 24.55
+        },
+        {
+          "id": "R21",
+          "type": "bedroom",
+          "label": "Bedroom 4",
+          "floor": 3,
+          "x": 1.0,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 6.25,
+          "doors": [
+            {
+              "id": "R21-D1",
+              "wall": "east",
+              "offset": 5.14,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R21-W1",
+              "wall": "west",
+              "offset": 3.377,
+              "width": 1.122,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R21-W2",
+              "wall": "south",
+              "offset": 1.338,
+              "width": 1.725,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 27.5
+        },
+        {
+          "id": "R22",
+          "type": "staircase",
+          "label": "Staircase",
+          "floor": 3,
+          "x": 6.6,
+          "y": 1.0,
+          "width": 4.4,
+          "height": 3.0,
+          "doors": [
+            {
+              "id": "R22-D1",
+              "wall": "west",
+              "offset": 1.89,
+              "width": 0.9,
+              "height": 2.1,
+              "connects_to": "corridor",
+              "placement": "corner"
+            }
+          ],
+          "windows": [
+            {
+              "id": "R22-W1",
+              "wall": "east",
+              "offset": 0.925,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            },
+            {
+              "id": "R22-W2",
+              "wall": "south",
+              "offset": 1.625,
+              "width": 1.15,
+              "height": 1.2,
+              "sill_height": 0.9,
+              "shading_overhang": 0.8
+            }
+          ],
+          "area": 13.2
+        }
+      ],
+      "pillars": [
+        {
+          "id": "P01",
+          "x": 11.0,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        },
+        {
+          "id": "P02",
+          "x": 6.6,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P03",
+          "x": 5.4,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P04",
+          "x": 1.0,
+          "y": 13.5,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        },
+        {
+          "id": "P05",
+          "x": 11.0,
+          "y": 10.744,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P06",
+          "x": 6.6,
+          "y": 10.744,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P07",
+          "x": 5.4,
+          "y": 8.874,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P08",
+          "x": 1.0,
+          "y": 8.874,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P09",
+          "x": 11.0,
+          "y": 7.988,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P10",
+          "x": 6.6,
+          "y": 7.988,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P11",
+          "x": 5.4,
+          "y": 7.25,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P12",
+          "x": 1.0,
+          "y": 7.25,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P13",
+          "x": 11.0,
+          "y": 4.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P14",
+          "x": 6.6,
+          "y": 4.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P15",
+          "x": 5.4,
+          "y": 2.626,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P16",
+          "x": 1.0,
+          "y": 2.626,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Intermediate support (keeps span <= 4.6 m)"
+        },
+        {
+          "id": "P17",
+          "x": 11.0,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        },
+        {
+          "id": "P18",
+          "x": 6.6,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P19",
+          "x": 5.4,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "grid",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Primary structural frame column from Floor 1"
+        },
+        {
+          "id": "P20",
+          "x": 1.0,
+          "y": 1.0,
+          "size": 0.3,
+          "kind": "corner",
+          "floors": [
+            1,
+            2,
+            3
+          ],
+          "top_floor": 3,
+          "grounded": true,
+          "inside_ground_room": null,
+          "reason": "Main corner column anchored from Floor 1"
+        }
+      ],
+      "name": "Central corridor"
+    }
+  ],
+  "has_more": true,
   "summary": {
     "unit": "m",
     "plot_width": 12.0,
@@ -36,13 +3375,13 @@
     "slope_angle_deg": 0.0,
     "weather": "hot",
     "architectural_style": "modern",
-    "floors": 1,
+    "floors": 3,
     "wall_height": 3.0,
     "plot_area": 180.0,
     "buildable_width": 10.0,
     "buildable_length": 12.5,
     "buildable_area": 125.0,
-    "total_built_area": 125.01,
+    "total_built_area": 375.0,
     "floor_height": 3.0,
     "vastu_preference": false,
     "foundation_type": "Reinforced Concrete Slab-on-Grade",
@@ -50,30 +3389,56 @@
     "climate_recommendations": [
       "Hot: west windows are narrowed; add external shading and roof insulation."
     ],
-    "warnings": []
+    "warnings": [],
+    "ground_coverage_pct": 69.4,
+    "floor_area_ratio": 2.08,
+    "circulation_pct": 12.0,
+    "daylight_pct": 14.3,
+    "pillar_count": 20,
+    "transfer_pillar_count": 0
   },
   "rooms": [
     {
       "id": "R01",
-      "type": "garage",
-      "label": "Parking 1",
+      "type": "living_room",
+      "label": "Living Room 1",
       "floor": 1,
       "x": 6.6,
-      "y": 8.969,
+      "y": 9.512,
       "width": 4.4,
-      "height": 4.531,
+      "height": 3.988,
       "doors": [
         {
           "id": "R01-D1",
-          "wall": "north",
-          "offset": 0.85,
-          "width": 2.7,
+          "wall": "west",
+          "offset": 2.878,
+          "width": 0.9,
           "height": 2.1,
-          "connects_to": "exterior"
+          "connects_to": "corridor",
+          "placement": "corner"
         }
       ],
-      "windows": [],
-      "area": 19.94
+      "windows": [
+        {
+          "id": "R01-W1",
+          "wall": "east",
+          "offset": 1.166,
+          "width": 1.724,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        },
+        {
+          "id": "R01-W2",
+          "wall": "north",
+          "offset": 1.338,
+          "width": 1.724,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 17.55
     },
     {
       "id": "R02",
@@ -88,10 +3453,11 @@
         {
           "id": "R02-D1",
           "wall": "north",
-          "offset": 0.12,
-          "width": 0.96,
+          "offset": 0.16,
+          "width": 0.88,
           "height": 2.1,
-          "connects_to": "exterior"
+          "connects_to": "exterior",
+          "placement": "center"
         }
       ],
       "windows": [],
@@ -99,194 +3465,200 @@
     },
     {
       "id": "R03",
-      "type": "living_room",
-      "label": "Living Room 1",
+      "type": "garage",
+      "label": "Parking 1",
       "floor": 1,
       "x": 1.0,
-      "y": 10.442,
+      "y": 8.874,
       "width": 4.4,
-      "height": 3.058,
+      "height": 4.626,
       "doors": [
         {
           "id": "R03-D1",
-          "wall": "east",
-          "offset": 1.079,
-          "width": 0.9,
-          "height": 2.1,
-          "connects_to": "corridor"
-        }
-      ],
-      "windows": [
-        {
-          "id": "R03-W1",
-          "wall": "west",
-          "offset": 0.968,
-          "width": 1.122,
-          "height": 1.2,
-          "sill_height": 0.9,
-          "shading_overhang": 0.8
-        },
-        {
-          "id": "R03-W2",
           "wall": "north",
-          "offset": 1.337,
-          "width": 1.725,
-          "height": 1.2,
-          "sill_height": 0.9,
-          "shading_overhang": 0.8
+          "offset": 0.9,
+          "width": 2.6,
+          "height": 2.1,
+          "connects_to": "exterior",
+          "placement": "center"
         }
       ],
-      "area": 13.46
+      "windows": [],
+      "area": 20.35
     },
     {
       "id": "R04",
       "type": "dining",
       "label": "Dining Room",
       "floor": 1,
-      "x": 1.0,
-      "y": 8.209,
+      "x": 6.6,
+      "y": 6.756,
       "width": 4.4,
-      "height": 2.233,
+      "height": 2.756,
       "doors": [
         {
           "id": "R04-D1",
-          "wall": "east",
-          "offset": 0.666,
+          "wall": "west",
+          "offset": 1.714,
           "width": 0.9,
           "height": 2.1,
-          "connects_to": "corridor"
+          "connects_to": "corridor",
+          "placement": "corner"
         }
       ],
       "windows": [
         {
           "id": "R04-W1",
+          "wall": "east",
+          "offset": 0.55,
+          "width": 1.724,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 12.13
+    },
+    {
+      "id": "R05",
+      "type": "living_room",
+      "label": "Living Room 2",
+      "floor": 1,
+      "x": 1.0,
+      "y": 5.203,
+      "width": 4.4,
+      "height": 3.671,
+      "doors": [
+        {
+          "id": "R05-D1",
+          "wall": "east",
+          "offset": 2.409,
+          "width": 0.9,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "center"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R05-W1",
           "wall": "west",
-          "offset": 0.556,
+          "offset": 0.463,
           "width": 1.121,
           "height": 1.2,
           "sill_height": 0.9,
           "shading_overhang": 0.8
         }
       ],
-      "area": 9.83
-    },
-    {
-      "id": "R05",
-      "type": "balcony",
-      "label": "Balcony",
-      "floor": 1,
-      "x": 6.6,
-      "y": 7.748,
-      "width": 4.4,
-      "height": 1.221,
-      "doors": [
-        {
-          "id": "R05-D1",
-          "wall": "west",
-          "offset": 0.161,
-          "width": 0.9,
-          "height": 2.1,
-          "connects_to": "corridor"
-        }
-      ],
-      "windows": [],
-      "area": 5.37
+      "area": 16.15
     },
     {
       "id": "R06",
-      "type": "bedroom",
-      "label": "Bedroom 1",
+      "type": "kitchen",
+      "label": "Kitchen 1",
       "floor": 1,
-      "x": 1.0,
-      "y": 5.365,
+      "x": 6.6,
+      "y": 4.0,
       "width": 4.4,
-      "height": 2.844,
+      "height": 2.756,
       "doors": [
         {
           "id": "R06-D1",
-          "wall": "east",
-          "offset": 0.972,
+          "wall": "west",
+          "offset": 1.646,
           "width": 0.9,
           "height": 2.1,
-          "connects_to": "corridor"
+          "connects_to": "corridor",
+          "placement": "corner"
         }
       ],
       "windows": [
         {
           "id": "R06-W1",
-          "wall": "west",
-          "offset": 0.862,
-          "width": 1.121,
-          "height": 1.2,
-          "sill_height": 0.9,
-          "shading_overhang": 0.8
-        }
-      ],
-      "area": 12.51
-    },
-    {
-      "id": "R07",
-      "type": "kitchen",
-      "label": "Kitchen 1",
-      "floor": 1,
-      "x": 6.6,
-      "y": 5.455,
-      "width": 4.4,
-      "height": 2.293,
-      "doors": [
-        {
-          "id": "R07-D1",
-          "wall": "west",
-          "offset": 0.697,
-          "width": 0.9,
-          "height": 2.1,
-          "connects_to": "corridor"
-        }
-      ],
-      "windows": [
-        {
-          "id": "R07-W1",
           "wall": "east",
-          "offset": 0.284,
+          "offset": 0.515,
           "width": 1.725,
           "height": 1.2,
           "sill_height": 0.9,
           "shading_overhang": 0.8
         }
       ],
-      "area": 10.09
+      "area": 12.13
+    },
+    {
+      "id": "R07",
+      "type": "kitchen",
+      "label": "Kitchen 2",
+      "floor": 1,
+      "x": 1.0,
+      "y": 2.626,
+      "width": 4.4,
+      "height": 2.577,
+      "doors": [
+        {
+          "id": "R07-D1",
+          "wall": "east",
+          "offset": 1.467,
+          "width": 0.9,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R07-W1",
+          "wall": "west",
+          "offset": 0.623,
+          "width": 1.121,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 11.34
     },
     {
       "id": "R08",
-      "type": "bedroom",
-      "label": "Bedroom 2",
+      "type": "staircase",
+      "label": "Staircase",
       "floor": 1,
       "x": 6.6,
-      "y": 2.531,
+      "y": 1.0,
       "width": 4.4,
-      "height": 2.924,
+      "height": 3.0,
       "doors": [
         {
           "id": "R08-D1",
           "wall": "west",
-          "offset": 1.012,
+          "offset": 1.89,
           "width": 0.9,
           "height": 2.1,
-          "connects_to": "corridor"
+          "connects_to": "corridor",
+          "placement": "corner"
         }
       ],
       "windows": [
         {
           "id": "R08-W1",
           "wall": "east",
-          "offset": 0.6,
-          "width": 1.725,
+          "offset": 0.925,
+          "width": 1.15,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        },
+        {
+          "id": "R08-W2",
+          "wall": "south",
+          "offset": 1.625,
+          "width": 1.15,
           "height": 1.2,
           "sill_height": 0.9,
           "shading_overhang": 0.8
         }
       ],
-      "area": 12.87
+      "area": 13.2
     },
     {
       "id": "R09",
@@ -294,104 +3666,32 @@
       "label": "Bathroom 1",
       "floor": 1,
       "x": 1.0,
-      "y": 3.855,
+      "y": 1.0,
       "width": 4.4,
-      "height": 1.51,
+      "height": 1.626,
       "doors": [
         {
           "id": "R09-D1",
           "wall": "east",
-          "offset": 0.38,
+          "offset": 0.776,
           "width": 0.75,
           "height": 2.1,
-          "connects_to": "corridor"
+          "connects_to": "corridor",
+          "placement": "corner"
         }
       ],
       "windows": [
         {
           "id": "R09-W1",
           "wall": "west",
-          "offset": 0.531,
+          "offset": 0.694,
           "width": 0.448,
           "height": 0.6,
           "sill_height": 1.5,
           "shading_overhang": 0.8
-        }
-      ],
-      "area": 6.64
-    },
-    {
-      "id": "R10",
-      "type": "master_bedroom",
-      "label": "Master Bedroom",
-      "floor": 1,
-      "x": 1.0,
-      "y": 1.0,
-      "width": 4.4,
-      "height": 2.855,
-      "doors": [
-        {
-          "id": "R10-D1",
-          "wall": "east",
-          "offset": 0.977,
-          "width": 0.9,
-          "height": 2.1,
-          "connects_to": "corridor"
-        }
-      ],
-      "windows": [
-        {
-          "id": "R10-W1",
-          "wall": "west",
-          "offset": 0.867,
-          "width": 1.121,
-          "height": 1.2,
-          "sill_height": 0.9,
-          "shading_overhang": 0.8
         },
         {
-          "id": "R10-W2",
-          "wall": "south",
-          "offset": 1.337,
-          "width": 1.725,
-          "height": 1.2,
-          "sill_height": 0.9,
-          "shading_overhang": 0.8
-        }
-      ],
-      "area": 12.56
-    },
-    {
-      "id": "R11",
-      "type": "bathroom",
-      "label": "Bathroom 2",
-      "floor": 1,
-      "x": 6.6,
-      "y": 1.0,
-      "width": 4.4,
-      "height": 1.531,
-      "doors": [
-        {
-          "id": "R11-D1",
-          "wall": "west",
-          "offset": 0.391,
-          "width": 0.75,
-          "height": 2.1,
-          "connects_to": "corridor"
-        }
-      ],
-      "windows": [
-        {
-          "id": "R11-W1",
-          "wall": "east",
-          "offset": 0.421,
-          "width": 0.69,
-          "height": 0.6,
-          "sill_height": 1.5,
-          "shading_overhang": 0.8
-        },
-        {
-          "id": "R11-W2",
+          "id": "R09-W2",
           "wall": "south",
           "offset": 1.855,
           "width": 0.69,
@@ -400,7 +3700,449 @@
           "shading_overhang": 0.8
         }
       ],
-      "area": 6.74
+      "area": 7.15
+    },
+    {
+      "id": "R10",
+      "type": "bedroom",
+      "label": "Bedroom 1",
+      "floor": 2,
+      "x": 6.6,
+      "y": 6.54,
+      "width": 4.4,
+      "height": 6.96,
+      "doors": [
+        {
+          "id": "R10-D1",
+          "wall": "west",
+          "offset": 5.85,
+          "width": 0.9,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R10-W1",
+          "wall": "east",
+          "offset": 4.138,
+          "width": 1.724,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        },
+        {
+          "id": "R10-W2",
+          "wall": "north",
+          "offset": 1.338,
+          "width": 1.724,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 30.62
+    },
+    {
+      "id": "R11",
+      "type": "corridor",
+      "label": "Corridor",
+      "floor": 2,
+      "x": 5.4,
+      "y": 1.0,
+      "width": 1.2,
+      "height": 12.5,
+      "doors": [],
+      "windows": [],
+      "area": 15.0
+    },
+    {
+      "id": "R12",
+      "type": "bedroom",
+      "label": "Bedroom 2",
+      "floor": 2,
+      "x": 1.0,
+      "y": 8.54,
+      "width": 4.4,
+      "height": 4.96,
+      "doors": [
+        {
+          "id": "R12-D1",
+          "wall": "east",
+          "offset": 3.85,
+          "width": 0.9,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R12-W1",
+          "wall": "west",
+          "offset": 2.086,
+          "width": 1.122,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        },
+        {
+          "id": "R12-W2",
+          "wall": "north",
+          "offset": 1.338,
+          "width": 1.725,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 21.82
+    },
+    {
+      "id": "R13",
+      "type": "bathroom",
+      "label": "Bathroom 2",
+      "floor": 2,
+      "x": 1.0,
+      "y": 6.5,
+      "width": 4.4,
+      "height": 2.04,
+      "doors": [
+        {
+          "id": "R13-D1",
+          "wall": "east",
+          "offset": 1.125,
+          "width": 0.75,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "center"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R13-W1",
+          "wall": "west",
+          "offset": 1.276,
+          "width": 0.448,
+          "height": 0.6,
+          "sill_height": 1.5,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 8.98
+    },
+    {
+      "id": "R14",
+      "type": "bathroom",
+      "label": "Bathroom 3",
+      "floor": 2,
+      "x": 6.6,
+      "y": 4.0,
+      "width": 4.4,
+      "height": 2.54,
+      "doors": [
+        {
+          "id": "R14-D1",
+          "wall": "west",
+          "offset": 1.69,
+          "width": 0.75,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R14-W1",
+          "wall": "east",
+          "offset": 1.03,
+          "width": 0.69,
+          "height": 0.6,
+          "sill_height": 1.5,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 11.18
+    },
+    {
+      "id": "R15",
+      "type": "master_bedroom",
+      "label": "Master Bedroom",
+      "floor": 2,
+      "x": 1.0,
+      "y": 1.0,
+      "width": 4.4,
+      "height": 5.5,
+      "doors": [
+        {
+          "id": "R15-D1",
+          "wall": "east",
+          "offset": 4.506,
+          "width": 0.901,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "center"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R15-W1",
+          "wall": "west",
+          "offset": 1.541,
+          "width": 1.121,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        },
+        {
+          "id": "R15-W2",
+          "wall": "south",
+          "offset": 1.338,
+          "width": 1.725,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 24.2
+    },
+    {
+      "id": "R16",
+      "type": "staircase",
+      "label": "Staircase",
+      "floor": 2,
+      "x": 6.6,
+      "y": 1.0,
+      "width": 4.4,
+      "height": 3.0,
+      "doors": [
+        {
+          "id": "R16-D1",
+          "wall": "west",
+          "offset": 1.89,
+          "width": 0.9,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R16-W1",
+          "wall": "east",
+          "offset": 0.925,
+          "width": 1.15,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        },
+        {
+          "id": "R16-W2",
+          "wall": "south",
+          "offset": 1.625,
+          "width": 1.15,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 13.2
+    },
+    {
+      "id": "R17",
+      "type": "balcony",
+      "label": "Balcony",
+      "floor": 3,
+      "x": 6.6,
+      "y": 9.58,
+      "width": 4.4,
+      "height": 3.92,
+      "doors": [
+        {
+          "id": "R17-D1",
+          "wall": "west",
+          "offset": 2.81,
+          "width": 0.9,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [],
+      "area": 17.25
+    },
+    {
+      "id": "R18",
+      "type": "corridor",
+      "label": "Corridor",
+      "floor": 3,
+      "x": 5.4,
+      "y": 1.0,
+      "width": 1.2,
+      "height": 12.5,
+      "doors": [],
+      "windows": [],
+      "area": 15.0
+    },
+    {
+      "id": "R19",
+      "type": "bedroom",
+      "label": "Bedroom 3",
+      "floor": 3,
+      "x": 1.0,
+      "y": 7.25,
+      "width": 4.4,
+      "height": 6.25,
+      "doors": [
+        {
+          "id": "R19-D1",
+          "wall": "east",
+          "offset": 5.14,
+          "width": 0.9,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R19-W1",
+          "wall": "west",
+          "offset": 3.376,
+          "width": 1.122,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        },
+        {
+          "id": "R19-W2",
+          "wall": "north",
+          "offset": 1.338,
+          "width": 1.725,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 27.5
+    },
+    {
+      "id": "R20",
+      "type": "bathroom",
+      "label": "Bathroom 4",
+      "floor": 3,
+      "x": 6.6,
+      "y": 4.0,
+      "width": 4.4,
+      "height": 5.58,
+      "doors": [
+        {
+          "id": "R20-D1",
+          "wall": "west",
+          "offset": 4.62,
+          "width": 0.75,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R20-W1",
+          "wall": "east",
+          "offset": 3.823,
+          "width": 0.69,
+          "height": 0.6,
+          "sill_height": 1.5,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 24.55
+    },
+    {
+      "id": "R21",
+      "type": "bedroom",
+      "label": "Bedroom 4",
+      "floor": 3,
+      "x": 1.0,
+      "y": 1.0,
+      "width": 4.4,
+      "height": 6.25,
+      "doors": [
+        {
+          "id": "R21-D1",
+          "wall": "east",
+          "offset": 5.14,
+          "width": 0.9,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R21-W1",
+          "wall": "west",
+          "offset": 1.541,
+          "width": 1.121,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        },
+        {
+          "id": "R21-W2",
+          "wall": "south",
+          "offset": 1.338,
+          "width": 1.725,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 27.5
+    },
+    {
+      "id": "R22",
+      "type": "staircase",
+      "label": "Staircase",
+      "floor": 3,
+      "x": 6.6,
+      "y": 1.0,
+      "width": 4.4,
+      "height": 3.0,
+      "doors": [
+        {
+          "id": "R22-D1",
+          "wall": "west",
+          "offset": 1.89,
+          "width": 0.9,
+          "height": 2.1,
+          "connects_to": "corridor",
+          "placement": "corner"
+        }
+      ],
+      "windows": [
+        {
+          "id": "R22-W1",
+          "wall": "east",
+          "offset": 0.925,
+          "width": 1.15,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        },
+        {
+          "id": "R22-W2",
+          "wall": "south",
+          "offset": 1.625,
+          "width": 1.15,
+          "height": 1.2,
+          "sill_height": 0.9,
+          "shading_overhang": 0.8
+        }
+      ],
+      "area": 13.2
     }
   ]
 }

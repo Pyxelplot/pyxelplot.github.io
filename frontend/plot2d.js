@@ -18,6 +18,7 @@ let currentModel = null;
 let currentFloor = 1;
 let lastRender = null;
 let hoveredRoomId = null;
+let hoveredPillarId = null;
 
 const el = (id) => document.getElementById(id);
 
@@ -112,6 +113,19 @@ function normalizeToMeters(data) {
     };
   });
 
+  const pillars = (Array.isArray(data.pillars) ? data.pillars : []).map((p, i) => ({
+    id: String(p.id || `P${String(i + 1).padStart(2, "0")}`),
+    x: m(p.x),
+    y: m(p.y),
+    size: m(p.size, unit === "ft" ? 0.3 / FT_TO_M : 0.3),
+    kind: String(p.kind || "grid"),
+    floors: Array.isArray(p.floors) ? p.floors.map(Number) : [1],
+    top_floor: Number(p.top_floor || (Array.isArray(p.floors) && p.floors.length ? Math.max(...p.floors) : 1)),
+    grounded: p.grounded !== false,
+    inside_ground_room: p.inside_ground_room || null,
+    reason: String(p.reason || "Structural column"),
+  }));
+
   const floors = [...new Set(rooms.map((r) => r.floor))].sort((a, b) => a - b);
   return {
     sourceUnit: unit,
@@ -121,6 +135,7 @@ function normalizeToMeters(data) {
     facing: sum.facing || inp.facing || "north",
     pw, pl, bx, by, bw, bh,
     rooms,
+    pillars,
     floors: floors.length ? floors : [1],
   };
 }
@@ -367,6 +382,37 @@ function drawPlan() {
     }
   }
 
+  // Structural pillars (grounded from Floor 1)
+  const floorPillars = model.pillars.filter((p) => p.floors.includes(currentFloor));
+  for (const p of floorPillars) {
+    const px = sx(p.x), py = sy(p.y);
+    const ps = Math.max(7, p.size * scale);
+    const isHovered = p.id === hoveredPillarId;
+    const isTransfer = p.kind === "transfer";
+    ctx.fillStyle = isTransfer ? "#dc2626" : "#0f172a";
+    ctx.strokeStyle = isHovered ? "#0284c7" : "#ffffff";
+    ctx.lineWidth = isHovered ? 2.5 : 1.2;
+    ctx.fillRect(px - ps / 2, py - ps / 2, ps, ps);
+    ctx.strokeRect(px - ps / 2, py - ps / 2, ps, ps);
+    if (isTransfer) {
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(px - ps / 2 + 1.5, py - ps / 2 + 1.5);
+      ctx.lineTo(px + ps / 2 - 1.5, py + ps / 2 - 1.5);
+      ctx.moveTo(px + ps / 2 - 1.5, py - ps / 2 + 1.5);
+      ctx.lineTo(px - ps / 2 + 1.5, py + ps / 2 - 1.5);
+      ctx.stroke();
+    }
+    if (isHovered || isTransfer) {
+      ctx.fillStyle = isTransfer ? "#991b1b" : "#0f172a";
+      ctx.font = "700 8px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(p.id, px + ps / 2 + 2, py - ps / 2 + 2);
+    }
+  }
+
   // Origin marker (0, 0)
   ctx.fillStyle = "#dc2626";
   ctx.beginPath(); ctx.arc(sx(0), sy(0), 4.5, 0, Math.PI * 2); ctx.fill();
@@ -403,7 +449,7 @@ function drawPlan() {
   ctx.beginPath(); ctx.moveTo(nx, ny - 13); ctx.lineTo(nx + 5, ny + 5); ctx.lineTo(nx, ny + 1); ctx.closePath(); ctx.fill();
   ctx.fillStyle = "#0f172a"; ctx.font = "800 9px Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillText("N", nx, ny - 23);
 
-  lastRender = { cssW, cssH, padLeft, padTop, scale, pw, pl, floorRooms };
+  lastRender = { cssW, cssH, padLeft, padTop, scale, pw, pl, floorRooms, floorPillars };
 }
 
 function updateSchedule() {
@@ -426,7 +472,9 @@ function loadModel(data, label) {
   el("floorSelect").innerHTML = currentModel.floors
     .map((f) => `<option value="${f}" ${f === currentFloor ? "selected" : ""}>Floor ${f}</option>`)
     .join("");
-  el("metaSummary").textContent = `Plot: ${fmtM(currentModel.pw)} × ${fmtM(currentModel.pl)} ${currentModel.sourceUnit} (${fmtM(currentModel.pw * currentModel.pl, 1)} ${currentModel.sourceUnit}²) · ${currentModel.rooms.length} room(s) · ${currentModel.floors.length} floor(s)`;
+  const trCount = currentModel.pillars.filter((p) => p.kind === "transfer").length;
+  const pInfo = currentModel.pillars.length ? ` · ${currentModel.pillars.length} pillar(s)${trCount ? ` (${trCount} transfer)` : ""}` : "";
+  el("metaSummary").textContent = `Plot: ${fmtM(currentModel.pw)} × ${fmtM(currentModel.pl)} ${currentModel.sourceUnit} (${fmtM(currentModel.pw * currentModel.pl, 1)} ${currentModel.sourceUnit}²) · ${currentModel.rooms.length} room(s) · ${currentModel.floors.length} floor(s)${pInfo}`;
   document.querySelectorAll(".unit-label").forEach((span) => {
     span.textContent = currentModel.sourceUnit;
   });
@@ -456,6 +504,7 @@ async function fetchOutputJson() {
 el("floorSelect").addEventListener("change", (e) => {
   currentFloor = Number(e.target.value);
   hoveredRoomId = null;
+  hoveredPillarId = null;
   updateSchedule();
   drawPlan();
 });
@@ -499,22 +548,37 @@ el("planCanvas").addEventListener("mousemove", (e) => {
 
   if (xM < 0 || xM > lastRender.pw || yM < 0 || yM > lastRender.pl) {
     el("cursorCoords").textContent = "Cursor: outside plot";
-    if (hoveredRoomId !== null) {
+    if (hoveredRoomId !== null || hoveredPillarId !== null) {
       hoveredRoomId = null;
+      hoveredPillarId = null;
       drawPlan();
     }
     return;
   }
 
   el("cursorCoords").textContent = `Cursor: (${xM.toFixed(2)}, ${yM.toFixed(2)}) ${currentModel.sourceUnit}`;
-  const hit = lastRender.floorRooms.find(
+  const pHit = (lastRender.floorPillars || []).find((p) => {
+    const tol = Math.max(p.size * 0.9, 10 / lastRender.scale);
+    return Math.hypot(xM - p.x, yM - p.y) <= tol;
+  });
+  const hit = pHit ? null : lastRender.floorRooms.find(
     (r) => xM >= r.x && xM <= r.x + r.width && yM >= r.y && yM <= r.y + r.height
   );
-  const newId = hit ? hit.id : null;
-  if (newId !== hoveredRoomId) {
-    hoveredRoomId = newId;
+  const newPId = pHit ? pHit.id : null;
+  const newRId = hit ? hit.id : null;
+  if (newPId !== hoveredPillarId || newRId !== hoveredRoomId) {
+    hoveredPillarId = newPId;
+    hoveredRoomId = newRId;
     drawPlan();
-    if (hit) {
+    if (pHit) {
+      const span = pHit.floors.length > 1 ? `Floor 1 → ${Math.max(...pHit.floors)}` : `Floor ${pHit.floors[0]}`;
+      const gndNote = pHit.inside_ground_room ? `<br>Ground floor room: <span class="mono">${esc(pHit.inside_ground_room)}</span>` : "";
+      el("inspectorBox").innerHTML =
+        `<strong>Pillar ${esc(pHit.id)}</strong> (<span class="mono">${esc(pHit.kind)}</span>)<br>` +
+        `Position: <span class="mono">(${fmtM(pHit.x)}, ${fmtM(pHit.y)}) ${currentModel.sourceUnit}</span><br>` +
+        `Size: <span class="mono">${fmtM(pHit.size)} × ${fmtM(pHit.size)} ${currentModel.sourceUnit}</span> · ${span} (grounded)${gndNote}<br>` +
+        `Role: ${esc(pHit.reason)}`;
+    } else if (hit) {
       el("inspectorBox").innerHTML =
         `<strong>${esc(hit.label)}</strong> (<span class="mono">${esc(hit.id)}</span>)<br>` +
         `Type: <span class="mono">${esc(hit.type)}</span> · Floor ${hit.floor}<br>` +
@@ -523,15 +587,16 @@ el("planCanvas").addEventListener("mousemove", (e) => {
         `Size: <span class="mono">${fmtM(hit.width)} × ${fmtM(hit.height)} ${currentModel.sourceUnit}</span> (${fmtM(hit.area, 2)} ${currentModel.sourceUnit}²)<br>` +
         `Doors: ${hit.doors.length} · Windows: ${hit.windows.length}`;
     } else {
-      el("inspectorBox").textContent = "Setback / open plot margin. Hover over any room to inspect its coordinates.";
+      el("inspectorBox").textContent = "Setback / open plot margin. Hover over any room or pillar to inspect details.";
     }
   }
 });
 
 el("planCanvas").addEventListener("mouseleave", () => {
   el("cursorCoords").textContent = "Cursor: (—, —)";
-  if (hoveredRoomId !== null) {
+  if (hoveredRoomId !== null || hoveredPillarId !== null) {
     hoveredRoomId = null;
+    hoveredPillarId = null;
     drawPlan();
   }
 });
