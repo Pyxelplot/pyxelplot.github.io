@@ -9,6 +9,7 @@ const ROOM_COLORS = {
   dining: ["#ffedd5", "#c2410c"],
   garage: ["#e2e8f0", "#334155"],
   balcony: ["#dcfce7", "#15803d"],
+  garden: ["#d9f99d", "#4d7c0f"],
   study: ["#fae8ff", "#a21caf"],
   staircase: ["#f1f5f9", "#475569"],
   corridor: ["#f8fafc", "#64748b"],
@@ -127,12 +128,23 @@ function normalizeToMeters(data) {
       height,
       floor: Number(r.floor || 1),
       area: Number.isFinite(Number(r.area)) ? Number(r.area) : width * height,
+      rects: Array.isArray(r.rects) ? r.rects.map((sr) => ({
+        x: m(sr.x), y: m(sr.y), width: m(sr.width), height: m(sr.height),
+      })) : null,
+      polygon: Array.isArray(r.polygon) ? r.polygon.map(([px, py]) => [m(px), m(py)]) : null,
+      label_point: Array.isArray(r.label_point) ? [m(r.label_point[0]), m(r.label_point[1])] : null,
       doors: (r.doors || []).map((d) => ({
         wall: d.wall || "south",
         offset: m(d.offset),
         width: m(d.width, 0.9),
         height: m(d.height, 2.1),
         connects_to: d.connects_to || "",
+        x1: d.x1 != null ? m(d.x1) : null,
+        y1: d.y1 != null ? m(d.y1) : null,
+        x2: d.x2 != null ? m(d.x2) : null,
+        y2: d.y2 != null ? m(d.y2) : null,
+        nx: d.nx ?? null,
+        ny: d.ny ?? null,
       })),
       windows: (r.windows || []).map((w) => ({
         wall: w.wall || "north",
@@ -140,6 +152,10 @@ function normalizeToMeters(data) {
         width: m(w.width, 1.2),
         height: m(w.height, 1.2),
         sill_height: m(w.sill_height, 0.9),
+        x1: w.x1 != null ? m(w.x1) : null,
+        y1: w.y1 != null ? m(w.y1) : null,
+        x2: w.x2 != null ? m(w.x2) : null,
+        y2: w.y2 != null ? m(w.y2) : null,
       })),
       // Staircase metadata (preserved when present)
       is_exterior: Boolean(r.is_exterior),
@@ -162,18 +178,24 @@ function normalizeToMeters(data) {
     };
   });
 
-  const pillars = (Array.isArray(data.pillars) ? data.pillars : []).map((p, i) => ({
-    id: String(p.id || `P${String(i + 1).padStart(2, "0")}`),
-    x: m(p.x),
-    y: m(p.y),
-    size: m(p.size, unit === "ft" ? 0.3 / FT_TO_M : 0.3),
-    kind: String(p.kind || "grid"),
-    floors: Array.isArray(p.floors) ? p.floors.map(Number) : [1],
-    top_floor: Number(p.top_floor || (Array.isArray(p.floors) && p.floors.length ? Math.max(...p.floors) : 1)),
-    grounded: p.grounded !== false,
-    inside_ground_room: p.inside_ground_room || null,
-    reason: String(p.reason || "Structural column"),
-  }));
+  const pillars = (Array.isArray(data.pillars) ? data.pillars : []).map((p, i) => {
+    const fb = unit === "ft" ? 0.3 / FT_TO_M : 0.3;
+    const sz = m(p.size, fb);
+    return {
+      id: String(p.id || `P${String(i + 1).padStart(2, "0")}`),
+      x: m(p.x),
+      y: m(p.y),
+      size: sz,
+      width: m(p.width, sz),
+      height: m(p.height, sz),
+      kind: String(p.kind || "grid"),
+      floors: Array.isArray(p.floors) ? p.floors.map(Number) : [1],
+      top_floor: Number(p.top_floor || (Array.isArray(p.floors) && p.floors.length ? Math.max(...p.floors) : 1)),
+      grounded: p.grounded !== false,
+      inside_ground_room: p.inside_ground_room || null,
+      reason: String(p.reason || "Structural column"),
+    };
+  });
 
   const floors = [...new Set(rooms.map((r) => r.floor))].sort((a, b) => a - b);
   return {
@@ -431,7 +453,7 @@ function drawPlan() {
   ctx.strokeRect(padLeft, padTop, drawW, drawH);
   ctx.restore();
 
-  // Rooms (fill -> stair geometry overlay -> border)
+  // Rooms (fill -> stair geometry overlay -> border; supports rectangular and L-shaped polygon rooms)
   for (const r of floorRooms) {
     const isStair = r.type === "staircase";
     const isExtStair = isStair && r.is_exterior;
@@ -443,9 +465,24 @@ function drawPlan() {
     const rw = r.width * scale;
     const rh = r.height * scale;
     const isHovered = r.id === hoveredRoomId;
+    const hasPoly = Array.isArray(r.polygon) && r.polygon.length >= 3;
+
+    const tracePoly = () => {
+      ctx.beginPath();
+      r.polygon.forEach(([px, py], i) => {
+        if (i === 0) ctx.moveTo(sx(px), sy(py));
+        else ctx.lineTo(sx(px), sy(py));
+      });
+      ctx.closePath();
+    };
 
     ctx.fillStyle = fill;
-    ctx.fillRect(rx, ry, rw, rh);
+    if (hasPoly) {
+      tracePoly();
+      ctx.fill();
+    } else {
+      ctx.fillRect(rx, ry, rw, rh);
+    }
 
     if (isStair) {
       drawStairOverlay(ctx, r, sx, sy, scale);
@@ -453,19 +490,29 @@ function drawPlan() {
 
     if (isHovered) {
       ctx.fillStyle = "rgba(14, 165, 233, 0.18)";
-      ctx.fillRect(rx, ry, rw, rh);
+      if (hasPoly) {
+        tracePoly();
+        ctx.fill();
+      } else {
+        ctx.fillRect(rx, ry, rw, rh);
+      }
     }
 
     ctx.save();
-    if (isExtStair && !isHovered) {
+    if ((isExtStair || r.type === "garden") && !isHovered) {
       ctx.setLineDash([6, 3]);
     }
-    ctx.strokeStyle = isHovered ? "#0284c7" : (isExtStair ? EXTERIOR_STAIR_COLORS.border : "#1e293b");
-    ctx.lineWidth = isHovered ? 3 : (isExtStair ? 1.9 : 2.1);
-    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.strokeStyle = isHovered ? "#0284c7" : (isExtStair ? EXTERIOR_STAIR_COLORS.border : (r.type === "garden" ? "#4d7c0f" : "#1e293b"));
+    ctx.lineWidth = isHovered ? 3 : (isExtStair || r.type === "garden" ? 1.9 : 2.1);
+    if (hasPoly) {
+      tracePoly();
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(rx, ry, rw, rh);
+    }
     ctx.restore();
 
-    if (!isStair && rw > 10 && rh > 10) {
+    if (!isStair && !hasPoly && rw > 10 && rh > 10) {
       ctx.strokeStyle = stroke;
       ctx.globalAlpha = 0.5;
       ctx.lineWidth = 0.9;
@@ -481,7 +528,15 @@ function drawPlan() {
       const dw = Math.max(0.2, d.width);
       const rad = Math.min(dw * scale, r.width * scale * 0.72, r.height * scale * 0.72);
       let hx, hy, ex, ey, ox, oy, aStart, aEnd, ccw;
-      if (d.wall === "south") {
+      if (d.x1 != null && d.y1 != null && d.x2 != null && d.y2 != null) {
+        hx = sx(d.x1); hy = sy(d.y1); ex = sx(d.x2); ey = sy(d.y2);
+        const nx = d.nx ?? 0, ny = d.ny ?? 1;
+        ox = hx + nx * rad; oy = hy - ny * rad;
+        aStart = Math.atan2(ey - hy, ex - hx);
+        aEnd = Math.atan2(oy - hy, ox - hx);
+        const cross = (ex - hx) * (oy - hy) - (ey - hy) * (ox - hx);
+        ccw = cross < 0;
+      } else if (d.wall === "south") {
         hx = sx(r.x + off); hy = sy(r.y); ex = sx(r.x + off + dw); ey = hy; ox = hx; oy = hy - rad;
         aStart = 0; aEnd = -Math.PI / 2; ccw = true;
       } else if (d.wall === "north") {
@@ -516,7 +571,21 @@ function drawPlan() {
       const off = Math.max(0, w.offset);
       const ww = Math.max(0.2, w.width);
       ctx.fillStyle = "#38bdf8"; ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 1;
-      if (w.wall === "south" || w.wall === "north") {
+      if (w.x1 != null && w.y1 != null && w.x2 != null && w.y2 != null) {
+        if (Math.abs(w.y1 - w.y2) < 1e-4) {
+          const wy = sy(w.y1);
+          const xMin = sx(Math.min(w.x1, w.x2));
+          const seg = Math.max(2, Math.abs(w.x2 - w.x1) * scale);
+          ctx.fillRect(xMin, wy - 3, seg, 6);
+          ctx.strokeRect(xMin, wy - 3, seg, 6);
+        } else {
+          const wx = sx(w.x1);
+          const yTop = sy(Math.max(w.y1, w.y2));
+          const seg = Math.max(2, Math.abs(w.y2 - w.y1) * scale);
+          ctx.fillRect(wx - 3, yTop, 6, seg);
+          ctx.strokeRect(wx - 3, yTop, 6, seg);
+        }
+      } else if (w.wall === "south" || w.wall === "north") {
         const wy = w.wall === "south" ? sy(r.y) : sy(r.y + r.height);
         const x1 = sx(r.x + off);
         const seg = Math.max(2, ww * scale);
@@ -538,14 +607,17 @@ function drawPlan() {
     const isExtStair = isStair && r.is_exterior;
     const [, baseStroke] = ROOM_COLORS[r.type] || ["#f1f5f9", "#334155"];
     const stroke = isExtStair ? EXTERIOR_STAIR_COLORS.accent : baseStroke;
-    const rx = sx(r.x);
-    const ry = sy(r.y + r.height);
-    const rw = r.width * scale;
-    const rh = r.height * scale;
-    const cx = rx + rw / 2;
-    const cy = ry + rh / 2;
+    const bigR = (Array.isArray(r.rects) && r.rects.length)
+      ? r.rects.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a), r.rects[0])
+      : r;
+    const rx = sx(bigR.x);
+    const ry = sy(bigR.y + bigR.height);
+    const rw = bigR.width * scale;
+    const rh = bigR.height * scale;
+    const cx = r.label_point ? sx(r.label_point[0]) : (rx + rw / 2);
+    const cy = r.label_point ? sy(r.label_point[1]) : (ry + rh / 2);
 
-    const pinX = sx(r.x), pinY = sy(r.y);
+    const pinX = sx(bigR.x), pinY = sy(bigR.y);
     ctx.fillStyle = "#0f172a";
     ctx.beginPath(); ctx.arc(pinX, pinY, 2.7, 0, Math.PI * 2); ctx.fill();
     if (rw >= 72 && rh >= 42) {
@@ -606,22 +678,23 @@ function drawPlan() {
   const floorPillars = model.pillars.filter((p) => p.floors.includes(currentFloor));
   for (const p of floorPillars) {
     const px = sx(p.x), py = sy(p.y);
-    const ps = Math.max(7, p.size * scale);
+    const pwPx = Math.max(6, (p.width || p.size) * scale);
+    const phPx = Math.max(6, (p.height || p.size) * scale);
     const isHovered = p.id === hoveredPillarId;
     const isTransfer = p.kind === "transfer";
     ctx.fillStyle = isTransfer ? "#dc2626" : "#0f172a";
     ctx.strokeStyle = isHovered ? "#0284c7" : "#ffffff";
     ctx.lineWidth = isHovered ? 2.5 : 1.2;
-    ctx.fillRect(px - ps / 2, py - ps / 2, ps, ps);
-    ctx.strokeRect(px - ps / 2, py - ps / 2, ps, ps);
+    ctx.fillRect(px - pwPx / 2, py - phPx / 2, pwPx, phPx);
+    ctx.strokeRect(px - pwPx / 2, py - phPx / 2, pwPx, phPx);
     if (isTransfer) {
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(px - ps / 2 + 1.5, py - ps / 2 + 1.5);
-      ctx.lineTo(px + ps / 2 - 1.5, py + ps / 2 - 1.5);
-      ctx.moveTo(px + ps / 2 - 1.5, py - ps / 2 + 1.5);
-      ctx.lineTo(px - ps / 2 + 1.5, py + ps / 2 - 1.5);
+      ctx.moveTo(px - pwPx / 2 + 1.5, py - phPx / 2 + 1.5);
+      ctx.lineTo(px + pwPx / 2 - 1.5, py + phPx / 2 - 1.5);
+      ctx.moveTo(px + pwPx / 2 - 1.5, py - phPx / 2 + 1.5);
+      ctx.lineTo(px - pwPx / 2 + 1.5, py + phPx / 2 - 1.5);
       ctx.stroke();
     }
     if (isHovered || isTransfer) {
@@ -629,7 +702,7 @@ function drawPlan() {
       ctx.font = "700 8px ui-monospace, monospace";
       ctx.textAlign = "left";
       ctx.textBaseline = "bottom";
-      ctx.fillText(p.id, px + ps / 2 + 2, py - ps / 2 + 2);
+      ctx.fillText(p.id, px + pwPx / 2 + 2, py - phPx / 2 + 2);
     }
   }
 
@@ -700,7 +773,7 @@ function renderInspector(hit, pHit = null) {
     el("inspectorBox").innerHTML =
       `<strong>Pillar ${esc(pHit.id)}</strong> (<span class="mono">${esc(pHit.kind)}</span>)<br>` +
       `Position: <span class="mono">(${fmtM(pHit.x)}, ${fmtM(pHit.y)}) ${u}</span><br>` +
-      `Size: <span class="mono">${fmtM(pHit.size)} × ${fmtM(pHit.size)} ${u}</span> · ${span} (grounded)${gndNote}<br>` +
+      `Size: <span class="mono">${fmtM(pHit.width || pHit.size)} × ${fmtM(pHit.height || pHit.size)} ${u}</span> · ${span} (grounded)${gndNote}<br>` +
       `Role: ${esc(pHit.reason)}`;
     return;
   }
@@ -761,9 +834,27 @@ function loadModel(data, label) {
   setStatus(`Loaded ${label} (coordinates in ${currentModel.sourceUnit}).`, "ok");
 }
 
-const STORE = "pyxelplot:design:v3";
+const STORE = "pyxelplot:design:v5";
+const THEME_KEY = "pyxelplot:theme";
 if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
-window.addEventListener("storage", (e) => { if (e.key === STORE) fetchOutputJson(); });
+
+function applyTheme(theme) {
+  const mode = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = mode;
+  const btn = el("themeToggleBtn");
+  if (btn) btn.textContent = mode === "dark" ? "Light mode" : "Dark mode";
+  try { localStorage.setItem(THEME_KEY, mode); } catch {}
+}
+window.applyTheme = applyTheme;
+try { applyTheme(localStorage.getItem(THEME_KEY) || "light"); } catch {}
+el("themeToggleBtn")?.addEventListener("click", () => {
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+});
+
+window.addEventListener("storage", (e) => {
+  if (e.key === STORE) fetchOutputJson();
+  if (e.key === THEME_KEY) applyTheme(e.newValue || "light");
+});
 
 async function fetchOutputJson() {
   try {
@@ -836,12 +927,14 @@ el("planCanvas").addEventListener("mousemove", (e) => {
 
   el("cursorCoords").textContent = `Cursor: (${xM.toFixed(2)}, ${yM.toFixed(2)}) ${currentModel.sourceUnit}`;
   const pHit = (lastRender.floorPillars || []).find((p) => {
-    const tol = Math.max(p.size * 0.9, 10 / lastRender.scale);
-    return Math.hypot(xM - p.x, yM - p.y) <= tol;
+    const tolX = Math.max((p.width || p.size) * 0.75, 10 / lastRender.scale);
+    const tolY = Math.max((p.height || p.size) * 0.75, 10 / lastRender.scale);
+    return Math.abs(xM - p.x) <= tolX && Math.abs(yM - p.y) <= tolY;
   });
-  const hit = pHit ? null : lastRender.floorRooms.find(
-    (r) => xM >= r.x && xM <= r.x + r.width && yM >= r.y && yM <= r.y + r.height
-  );
+  const hit = pHit ? null : lastRender.floorRooms.find((r) => {
+    const boxes = Array.isArray(r.rects) && r.rects.length ? r.rects : [r];
+    return boxes.some((b) => xM >= b.x && xM <= b.x + b.width && yM >= b.y && yM <= b.y + b.height);
+  });
   const newPId = pHit ? pHit.id : null;
   const newRId = hit ? hit.id : null;
   if (newPId !== hoveredPillarId || newRId !== hoveredRoomId) {

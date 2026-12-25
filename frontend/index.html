@@ -4,12 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pyxelplot — Generative House Planner</title>
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="icon" type="image/png" href="./logo.png?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">Px</div>
+      <div class="brand-mark"><img src="./logo.png?v=6" alt="Pyxelplot logo" class="brand-logo" /></div>
       <div>
         <h1>Pyxelplot</h1>
         <p class="subtitle">Schema-driven layout generator &amp; room table viewer</p>
@@ -17,12 +18,13 @@
     </div>
     <div class="topbar-actions">
       <span id="backendStatus" class="status-pill offline">Connecting…</span>
+      <button type="button" id="themeToggleBtn" class="btn btn-ghost" title="Toggle dark or light theme">Dark mode</button>
       <button type="button" id="loadLatestBtn" class="btn btn-ghost">Load sample</button>
       <label class="btn btn-ghost file-label">
         Upload .json
         <input type="file" id="jsonUpload" accept=".json,application/json" hidden />
       </label>
-      <a href="./plot2d.html?v=3" class="btn btn-secondary" style="text-decoration:none;">Open full plan</a>
+      <a href="./plot2d.html?v=6" class="btn btn-secondary" style="text-decoration:none;">Open full plan</a>
       <button type="button" id="downloadJsonBtn" class="btn btn-secondary">Download output.json</button>
     </div>
   </header>
@@ -110,39 +112,77 @@
 
         <fieldset>
           <legend>Rooms &amp; Floors</legend>
-          <div class="grid-3">
-            <label>
-              Bedrooms
-              <input type="number" id="bedrooms" name="bedrooms" min="1" max="12" value="3" required />
-            </label>
-            <label>
-              Bathrooms
-              <input type="number" id="bathrooms" name="bathrooms" min="1" max="10" value="2" required />
-            </label>
-            <label>
-              Floors
+          <div class="floor-bar">
+            <label class="floors-count-label">
+              Total Floors
               <input type="number" id="floors" name="floors" min="1" max="5" value="1" required />
             </label>
+            <div class="floor-tabs-wrap">
+              <span class="floor-tabs-hint">Configure floor:</span>
+              <div id="floorTabs" class="floor-tabs" role="tablist" aria-label="Select floor to configure"></div>
+            </div>
           </div>
-          <div class="grid-3">
-            <label>
-              Living Rooms
-              <input type="number" id="living_rooms" name="living_rooms" min="1" max="4" value="1" />
-            </label>
-            <label>
-              Kitchens
-              <input type="number" id="kitchens" name="kitchens" min="1" max="3" value="1" />
-            </label>
-            <label>
-              Parking Spaces
-              <input type="number" id="parking_spaces" name="parking_spaces" min="0" max="4" value="1" />
-            </label>
+
+          <div class="floor-card">
+            <div id="activeFloorTitle" class="floor-card-title">Floor 1 (Ground) Rooms</div>
+            <div class="grid-3">
+              <label>
+                Bedrooms
+                <input type="number" id="bedrooms" name="bedrooms" min="0" max="12" value="3" />
+              </label>
+              <label>
+                Bathrooms
+                <input type="number" id="bathrooms" name="bathrooms" min="0" max="10" value="2" />
+              </label>
+              <label>
+                Living / Hall
+                <input type="number" id="living_rooms" name="living_rooms" min="0" max="4" value="1" />
+              </label>
+            </div>
+            <div class="grid-3">
+              <label>
+                Kitchens
+                <input type="number" id="kitchens" name="kitchens" min="0" max="3" value="1" />
+              </label>
+              <label>
+                Dining Rooms
+                <input type="number" id="dining_rooms" name="dining_rooms" min="0" max="3" value="1" />
+              </label>
+              <label>
+                Balconies
+                <input type="number" id="balconies" name="balconies" min="0" max="4" value="1" />
+              </label>
+            </div>
+            <div class="grid-3">
+              <label>
+                Study Rooms
+                <input type="number" id="study_rooms" name="study_rooms" min="0" max="3" value="0" />
+              </label>
+              <label>
+                Store Rooms
+                <input type="number" id="store_rooms" name="store_rooms" min="0" max="3" value="0" />
+              </label>
+              <label id="parkingLabel" title="Approx. 6 m² per car">
+                Cars to Park
+                <input type="number" id="cars_to_park" name="cars_to_park" min="0" max="4" value="1" />
+              </label>
+            </div>
           </div>
-          <div class="checks">
-            <label class="check"><input type="checkbox" id="dining_room" checked /> Dining Room</label>
-            <label class="check"><input type="checkbox" id="has_balcony" checked /> Balcony</label>
-            <label class="check"><input type="checkbox" id="study_room" /> Study Room</label>
-            <label class="check"><input type="checkbox" id="vastu_preference" /> Vastu Preference</label>
+          <p id="floorTotals" class="floor-totals"></p>
+
+          <div class="grid-2" style="margin-top:8px;">
+            <label>
+              Corridors
+              <select id="corridor_preference" name="corridor_preference">
+                <option value="auto" selected>Auto (smart)</option>
+                <option value="yes">Yes (with corridor)</option>
+                <option value="no">No (open / no corridor)</option>
+              </select>
+            </label>
+            <div class="checks" style="margin-top:0;align-content:center;">
+              <label class="check"><input type="checkbox" id="has_garden" /> Garden (by parking)</label>
+              <label class="check"><input type="checkbox" id="vastu_preference" /> Vastu Preference</label>
+            </div>
           </div>
         </fieldset>
 
@@ -243,7 +283,7 @@
         </div>
       </div>
 
-      <iframe id="panelPlan" src="./plot2d.html?embed=1&amp;v=3" title="2D floor plan"></iframe>
+      <iframe id="panelPlan" src="./plot2d.html?embed=1&amp;v=6" title="2D floor plan"></iframe>
 
       <div id="panelTable" class="table-wrap hidden">
         <table id="roomsTable">
@@ -288,6 +328,6 @@
       syncMainStair();
     })();
   </script>
-  <script src="./app.js?v=3"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>
