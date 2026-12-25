@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pyxelplot — 2D Top-View Grid Plot</title>
-  <link rel="stylesheet" href="./plot2d.css" />
+  <link rel="stylesheet" href="./plot2d.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -48,15 +48,17 @@
         <li><span class="swatch dashed"></span> Plot boundary (setback hatched)</li>
         <li><span class="swatch door"></span> Door opening &amp; swing arc</li>
         <li><span class="swatch window"></span> Exterior window</li>
+        <li><span class="swatch" style="background:#f1f5f9;border:1.5px solid #1e293b;"></span> Inside staircase (steps &amp; UP arrow)</li>
+        <li><span class="swatch" style="background:#e0f2fe;border:1.5px dashed #334155;"></span> Outside staircase (setback / bay)</li>
         <li><span class="swatch origin"></span> Origin corner (0, 0) <span class="unit-label">m</span></li>
         <li><span class="swatch pin"></span> Room SW corner (x, y) <span class="unit-label">m</span></li>
         <li><span class="swatch pillar"></span> Frame / corner pillar</li>
         <li><span class="swatch transfer-pillar"></span> Transfer pillar (from Floor 1)</li>
       </ul>
 
-      <h2>Hovered Room</h2>
+      <h2>Hovered Room / Pillar</h2>
       <div id="inspectorBox" class="inspector">
-        Move cursor over any room on the grid to inspect coordinates, dimensions, doors, and windows.
+        Move cursor over any room or pillar on the grid to inspect coordinates, dimensions, doors, windows, staircase bends, and columns.
       </div>
 
       <h2>Floor Room Schedule (<span class="unit-label">m</span>)</h2>
@@ -76,6 +78,6 @@
     </aside>
   </main>
 
-  <script src="./plot2d.js"></script>
+  <script src="./plot2d.js?v=3"></script>
 </body>
 </html>

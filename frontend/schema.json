@@ -1,0 +1,787 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pyxelplot Layout Output",
+  "description": "Data contract between backend/plot_2d.py and frontend/ (index.html, app.js, plot2d.js). Length minimums/maximums depend on unit (m vs ft) and are enforced by read_inputs() in plot_2d.py.",
+  "type": "object",
+  "required": [
+    "input",
+    "rooms"
+  ],
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/input"
+    },
+    "summary": {
+      "$ref": "#/$defs/summary"
+    },
+    "rooms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/room"
+      }
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/option"
+      }
+    },
+    "has_more": {
+      "type": "boolean"
+    },
+    "selected": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pillars": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/pillar"
+      }
+    }
+  },
+  "$defs": {
+    "wall": {
+      "type": "string",
+      "enum": [
+        "north",
+        "south",
+        "east",
+        "west"
+      ]
+    },
+    "point2d": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "input": {
+      "type": "object",
+      "required": [
+        "unit",
+        "facing",
+        "terrain",
+        "weather",
+        "plot_width",
+        "plot_length",
+        "bedrooms",
+        "bathrooms",
+        "floors"
+      ],
+      "properties": {
+        "unit": {
+          "type": "string",
+          "enum": [
+            "m",
+            "ft"
+          ],
+          "default": "m"
+        },
+        "facing": {
+          "$ref": "#/$defs/wall",
+          "default": "north"
+        },
+        "terrain": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "sloped"
+          ],
+          "default": "flat"
+        },
+        "slope_angle_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 45,
+          "default": 0
+        },
+        "weather": {
+          "type": "string",
+          "enum": [
+            "hot",
+            "humid",
+            "cold",
+            "rainy"
+          ],
+          "default": "hot"
+        },
+        "architectural_style": {
+          "type": "string",
+          "enum": [
+            "modern",
+            "traditional",
+            "minimalist",
+            "tropical"
+          ],
+          "default": "modern"
+        },
+        "plot_width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Min 3 m (~9.84 ft)"
+        },
+        "plot_length": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Min 3 m (~9.84 ft)"
+        },
+        "bedrooms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "bathrooms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "floors": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "living_rooms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1
+        },
+        "kitchens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3,
+          "default": 1
+        },
+        "parking_spaces": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "default": 1
+        },
+        "dining_room": {
+          "type": "boolean",
+          "default": true
+        },
+        "has_balcony": {
+          "type": "boolean",
+          "default": true
+        },
+        "study_room": {
+          "type": "boolean",
+          "default": false
+        },
+        "vastu_preference": {
+          "type": "boolean",
+          "default": false
+        },
+        "stair_main_location": {
+          "type": "string",
+          "enum": [
+            "inside",
+            "outside"
+          ],
+          "default": "inside",
+          "description": "Floor-to-floor staircase placement (used when floors > 1)"
+        },
+        "stair_terrace_location": {
+          "type": "string",
+          "enum": [
+            "outside",
+            "inside",
+            "none"
+          ],
+          "default": "outside",
+          "description": "Top-floor to terrace staircase placement"
+        },
+        "stair_width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Default ~4 ft (1.22 m); bounds 0.9\u20132.5 m (~2.95\u20138.20 ft)"
+        },
+        "stair_shape": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "straight",
+            "u_shape",
+            "l_shape"
+          ],
+          "default": "auto"
+        },
+        "setback_front": {
+          "type": "number",
+          "minimum": 0
+        },
+        "setback_rear": {
+          "type": "number",
+          "minimum": 0
+        },
+        "setback_left": {
+          "type": "number",
+          "minimum": 0
+        },
+        "setback_right": {
+          "type": "number",
+          "minimum": 0
+        },
+        "wall_height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Min 2.4 m (~7.87 ft)"
+        },
+        "location": {
+          "type": "string"
+        },
+        "user_notes": {
+          "type": "string"
+        }
+      }
+    },
+    "door": {
+      "type": "object",
+      "required": [
+        "id",
+        "wall",
+        "offset",
+        "width",
+        "height",
+        "connects_to"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "wall": {
+          "$ref": "#/$defs/wall"
+        },
+        "offset": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "connects_to": {
+          "type": "string"
+        },
+        "placement": {
+          "type": "string",
+          "enum": [
+            "center",
+            "corner"
+          ]
+        }
+      }
+    },
+    "window": {
+      "type": "object",
+      "required": [
+        "id",
+        "wall",
+        "offset",
+        "width",
+        "height",
+        "sill_height",
+        "shading_overhang"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "wall": {
+          "$ref": "#/$defs/wall"
+        },
+        "offset": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "sill_height": {
+          "type": "number",
+          "minimum": 0
+        },
+        "shading_overhang": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "stairDraw": {
+      "type": "object",
+      "properties": {
+        "treads": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/point2d"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "landings": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/point2d"
+            },
+            "minItems": 3
+          }
+        },
+        "divider": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/point2d"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "arrow": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point2d"
+          }
+        }
+      }
+    },
+    "room": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "label",
+        "floor",
+        "x",
+        "y",
+        "width",
+        "height",
+        "area",
+        "doors",
+        "windows"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "garage",
+            "balcony",
+            "living_room",
+            "dining",
+            "kitchen",
+            "study",
+            "bedroom",
+            "bathroom",
+            "master_bedroom",
+            "staircase",
+            "corridor",
+            "dressing",
+            "store"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "floor": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "area": {
+          "type": "number",
+          "minimum": 0
+        },
+        "doors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/door"
+          }
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/window"
+          }
+        },
+        "is_exterior": {
+          "type": "boolean"
+        },
+        "stair_location": {
+          "type": "string",
+          "enum": [
+            "inside",
+            "outside"
+          ]
+        },
+        "stair_role": {
+          "type": "string",
+          "enum": [
+            "main",
+            "main_arrival",
+            "terrace",
+            "main_and_terrace"
+          ]
+        },
+        "stair_shape": {
+          "type": "string",
+          "enum": [
+            "straight",
+            "u_shape",
+            "l_shape"
+          ]
+        },
+        "stair_bends": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bend_angle_deg": {
+          "type": "integer",
+          "enum": [
+            0,
+            90,
+            180
+          ]
+        },
+        "stair_width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "risers": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "riser_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "tread_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "flights": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "flight": {
+                "type": "integer"
+              },
+              "risers": {
+                "type": "integer"
+              },
+              "treads": {
+                "type": "integer"
+              },
+              "length_m": {
+                "type": "number"
+              },
+              "width_m": {
+                "type": "number"
+              },
+              "angle_deg": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "landings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "width_m": {
+                "type": "number"
+              },
+              "depth_m": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "in_setback": {
+          "type": "boolean"
+        },
+        "exterior_side": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "left",
+            "right",
+            null
+          ]
+        },
+        "stair_leg": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "stair_fits": {
+          "type": "boolean"
+        },
+        "stair_draw": {
+          "$ref": "#/$defs/stairDraw"
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "type": "string",
+          "enum": [
+            "m",
+            "ft"
+          ]
+        },
+        "plot_width": {
+          "type": "number"
+        },
+        "plot_length": {
+          "type": "number"
+        },
+        "facing": {
+          "$ref": "#/$defs/wall"
+        },
+        "location": {
+          "type": "string"
+        },
+        "terrain": {
+          "type": "string"
+        },
+        "slope_angle_deg": {
+          "type": "number"
+        },
+        "weather": {
+          "type": "string"
+        },
+        "architectural_style": {
+          "type": "string"
+        },
+        "floors": {
+          "type": "integer"
+        },
+        "wall_height": {
+          "type": "number"
+        },
+        "floor_height": {
+          "type": "number"
+        },
+        "stair_main_location": {
+          "type": "string"
+        },
+        "stair_terrace_location": {
+          "type": "string"
+        },
+        "stair_width": {
+          "type": "number"
+        },
+        "stair_shape": {
+          "type": "string"
+        },
+        "plot_area": {
+          "type": "number"
+        },
+        "buildable_width": {
+          "type": "number"
+        },
+        "buildable_length": {
+          "type": "number"
+        },
+        "buildable_area": {
+          "type": "number"
+        },
+        "indoor_built_area": {
+          "type": "number"
+        },
+        "exterior_stair_area": {
+          "type": "number"
+        },
+        "total_built_area": {
+          "type": "number"
+        },
+        "ground_coverage_pct": {
+          "type": "number"
+        },
+        "floor_area_ratio": {
+          "type": "number"
+        },
+        "circulation_pct": {
+          "type": "number"
+        },
+        "daylight_pct": {
+          "type": "number"
+        },
+        "vastu_preference": {
+          "type": "boolean"
+        },
+        "foundation_type": {
+          "type": "string"
+        },
+        "roof_type": {
+          "type": "string"
+        },
+        "climate_recommendations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unused_setback_area": {
+          "type": "number"
+        },
+        "unused_pct": {
+          "type": "number"
+        },
+        "pillar_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transfer_pillar_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pillar_size": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "option": {
+      "type": "object",
+      "required": [
+        "name",
+        "score",
+        "summary",
+        "rooms"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/room"
+          }
+        },
+        "pillars": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pillar"
+          }
+        }
+      }
+    },
+    "pillar": {
+      "type": "object",
+      "required": [
+        "id",
+        "x",
+        "y",
+        "size",
+        "kind",
+        "floors"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "corner",
+            "grid",
+            "transfer"
+          ]
+        },
+        "floors": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "top_floor": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "grounded": {
+          "type": "boolean"
+        },
+        "inside_ground_room": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

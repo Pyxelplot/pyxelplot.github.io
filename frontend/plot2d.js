@@ -12,6 +12,34 @@ const ROOM_COLORS = {
   study: ["#fae8ff", "#a21caf"],
   staircase: ["#f1f5f9", "#475569"],
   corridor: ["#f8fafc", "#64748b"],
+  dressing: ["#f3e8d8", "#92400e"],
+  store: ["#eee7dc", "#78716c"],
+};
+
+const EXTERIOR_STAIR_COLORS = {
+  fill: "#e0f2fe",
+  landing: "#bae6fd",
+  accent: "#0284c7",
+  border: "#334155",
+};
+
+const STAIR_SHAPE_SHORT = {
+  straight: "Straight",
+  u_shape: "U-180°",
+  l_shape: "L-90°",
+};
+
+const STAIR_SHAPE_LONG = {
+  straight: "Straight (0 bends)",
+  u_shape: "U-shaped / Dog-legged (180° bend)",
+  l_shape: "L-shaped (90° bend)",
+};
+
+const STAIR_ROLE_LABEL = {
+  main: "Floor-to-floor",
+  main_arrival: "Floor-to-floor arrival",
+  terrace: "Top floor to terrace",
+  main_and_terrace: "Floor-to-floor & terrace",
 };
 
 let currentModel = null;
@@ -61,7 +89,6 @@ function normalizeToMeters(data) {
   const unit = sum.unit || inp.unit || "m";
   const f = 1; // keep the unit chosen in the form
   const m = (v, fb = 0) => (Number.isFinite(Number(v)) ? Number(v) * f : fb * f);
-  const u = unit;
 
   const rawRooms = data.rooms;
   let pw = m(sum.plot_width ?? inp.plot_width, 12);
@@ -69,12 +96,16 @@ function normalizeToMeters(data) {
   if (pw <= 0) pw = Math.max(12, ...rawRooms.map((r) => m(r.x) + m(r.width))) + 1;
   if (pl <= 0) pl = Math.max(15, ...rawRooms.map((r) => m(r.y) + m(r.height))) + 1;
 
+  // Compute buildable footprint strictly from indoor rooms so exterior setback stairs
+  // appear visually on top of the hatched setback margin rather than expanding the slab.
+  const indoorRaw = rawRooms.filter((r) => !r.is_exterior);
+  const footRooms = indoorRaw.length > 0 ? indoorRaw : rawRooms;
   let bx, by, bw, bh;
-  if (rawRooms.length > 0) {
-    const minX = Math.min(...rawRooms.map((r) => m(r.x)));
-    const minY = Math.min(...rawRooms.map((r) => m(r.y)));
-    const maxX = Math.max(...rawRooms.map((r) => m(r.x) + m(r.width)));
-    const maxY = Math.max(...rawRooms.map((r) => m(r.y) + m(r.height)));
+  if (footRooms.length > 0) {
+    const minX = Math.min(...footRooms.map((r) => m(r.x)));
+    const minY = Math.min(...footRooms.map((r) => m(r.y)));
+    const maxX = Math.max(...footRooms.map((r) => m(r.x) + m(r.width)));
+    const maxY = Math.max(...footRooms.map((r) => m(r.y) + m(r.height)));
     bx = minX; by = minY; bw = maxX - minX; bh = maxY - minY;
   } else {
     bx = m(inp.setback_left, 1);
@@ -95,7 +126,7 @@ function normalizeToMeters(data) {
       width,
       height,
       floor: Number(r.floor || 1),
-      area: width * height,
+      area: Number.isFinite(Number(r.area)) ? Number(r.area) : width * height,
       doors: (r.doors || []).map((d) => ({
         wall: d.wall || "south",
         offset: m(d.offset),
@@ -110,6 +141,24 @@ function normalizeToMeters(data) {
         height: m(w.height, 1.2),
         sill_height: m(w.sill_height, 0.9),
       })),
+      // Staircase metadata (preserved when present)
+      is_exterior: Boolean(r.is_exterior),
+      stair_location: r.stair_location || null,
+      stair_role: r.stair_role || null,
+      stair_shape: r.stair_shape || null,
+      stair_bends: r.stair_bends ?? null,
+      bend_angle_deg: r.bend_angle_deg ?? null,
+      stair_width: r.stair_width ?? null,
+      risers: r.risers ?? null,
+      riser_m: r.riser_m ?? null,
+      tread_m: r.tread_m ?? null,
+      flights: Array.isArray(r.flights) ? r.flights : [],
+      landings: Array.isArray(r.landings) ? r.landings : [],
+      in_setback: Boolean(r.in_setback),
+      exterior_side: r.exterior_side || null,
+      stair_leg: r.stair_leg ?? null,
+      stair_fits: r.stair_fits ?? true,
+      stair_draw: r.stair_draw || null,
     };
   });
 
@@ -133,11 +182,133 @@ function normalizeToMeters(data) {
     slope: sum.slope_angle_deg ?? inp.slope_angle_deg ?? 0,
     weather: sum.weather || inp.weather || "hot",
     facing: sum.facing || inp.facing || "north",
+    totalFloors: Number(sum.floors ?? inp.floors ?? (floors.length || 1)),
+    stairMainLoc: sum.stair_main_location ?? inp.stair_main_location ?? null,
+    stairTerraceLoc: sum.stair_terrace_location ?? inp.stair_terrace_location ?? null,
+    stairWidth: sum.stair_width ?? inp.stair_width ?? null,
+    stairShape: sum.stair_shape ?? inp.stair_shape ?? null,
+    exteriorStairArea: Number(sum.exterior_stair_area ?? 0),
     pw, pl, bx, by, bw, bh,
     rooms,
     pillars,
     floors: floors.length ? floors : [1],
   };
+}
+
+function drawStairOverlay(ctx, r, sx, sy, scale) {
+  if (r.type !== "staircase" || !r.stair_draw) return;
+  const draw = r.stair_draw;
+  ctx.save();
+
+  // Landings
+  ctx.fillStyle = r.is_exterior ? EXTERIOR_STAIR_COLORS.landing : "#cbd5e1";
+  ctx.strokeStyle = "#475569";
+  ctx.lineWidth = 1;
+  (draw.landings || []).forEach((poly) => {
+    if (!Array.isArray(poly) || poly.length < 3) return;
+    ctx.beginPath();
+    poly.forEach(([x, y], i) => {
+      const px = sx(x);
+      const py = sy(y);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  });
+
+  // Step / tread lines
+  ctx.strokeStyle = "#64748b";
+  ctx.lineWidth = 0.9;
+  (draw.treads || []).forEach(([a, b]) => {
+    ctx.beginPath();
+    ctx.moveTo(sx(a[0]), sy(a[1]));
+    ctx.lineTo(sx(b[0]), sy(b[1]));
+    ctx.stroke();
+  });
+
+  // Central divider for U-shaped / dog-legged stairs
+  if (Array.isArray(draw.divider) && draw.divider.length === 2) {
+    const [a, b] = draw.divider;
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sx(a[0]), sy(a[1]));
+    ctx.lineTo(sx(b[0]), sy(b[1]));
+    ctx.stroke();
+  }
+
+  // Climb direction arrow (straight, L-bend, or U-turn)
+  const arrow = draw.arrow || [];
+  if (arrow.length >= 2) {
+    const pts = arrow.map(([x, y]) => [sx(x), sy(y)]);
+    ctx.strokeStyle = "#0f172a";
+    ctx.fillStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.stroke();
+
+    const [x1, y1] = pts[pts.length - 2];
+    const [x2, y2] = pts[pts.length - 1];
+    if (Math.hypot(x2 - x1, y2 - y1) > 1e-3) {
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const len = Math.max(5.5, Math.min(9, 0.22 * scale));
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - len * Math.cos(ang - 0.5), y2 - len * Math.sin(ang - 0.5));
+      ctx.lineTo(x2 - len * Math.cos(ang + 0.5), y2 - len * Math.sin(ang + 0.5));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawLabelPill(ctx, cx, cy, width, height) {
+  const x = cx - width / 2;
+  const y = cy - height / 2;
+  const r = Math.min(4, width / 2, height / 2);
+  ctx.save();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + width, y, x + width, y + height, r);
+  ctx.arcTo(x + width, y + height, x, y + height, r);
+  ctx.arcTo(x, y + height, x, y, r);
+  ctx.arcTo(x, y, x + width, y, r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function formatStairHeader(model) {
+  const hasStairData =
+    model.stairTerraceLoc !== null ||
+    model.rooms.some((r) => r.type === "staircase");
+  if (!hasStairData) return "";
+  const u = model.sourceUnit;
+  const mainTxt = model.totalFloors > 1 ? (model.stairMainLoc || "inside") : "n/a";
+  const parts = [`main=${mainTxt}`];
+  if (model.stairTerraceLoc) parts.push(`terrace=${model.stairTerraceLoc}`);
+  if (model.stairWidth != null) parts.push(`width=${fmtM(model.stairWidth)}${u}`);
+  if (model.stairShape) parts.push(`shape=${model.stairShape}`);
+  return `Stairs: ${parts.join(", ")}`;
+}
+
+function formatStairStepSpec(r, unit) {
+  if (r.risers == null || r.riser_m == null || r.tread_m == null) return "";
+  if (unit === "ft") {
+    const rIn = (Number(r.riser_m) / FT_TO_M) * 12;
+    const tIn = (Number(r.tread_m) / FT_TO_M) * 12;
+    return `${r.risers} risers (${rIn.toFixed(1)} in) · tread ${tIn.toFixed(1)} in`;
+  }
+  const rMm = Math.round(Number(r.riser_m) * 1000);
+  const tMm = Math.round(Number(r.tread_m) * 1000);
+  return `${r.risers} risers (${rMm} mm) · tread ${tMm} mm`;
 }
 
 function drawPlan() {
@@ -149,13 +320,14 @@ function drawPlan() {
   const pl = model.pl;
   const maxDim = Math.max(pw, pl, 1);
   const [minorStep, majorStep] = gridSteps(maxDim);
+  const stairHeader = formatStairHeader(model);
 
   const scale = Math.max(4, Math.min(64, Math.min(680 / pw, 620 / pl)));
   const drawW = pw * scale;
   const drawH = pl * scale;
   const padLeft = 74;
   const padRight = 56;
-  const padTop = 76;
+  const padTop = stairHeader ? 90 : 76;
   const padBottom = 88;
   const cssW = Math.ceil(padLeft + drawW + padRight);
   const cssH = Math.ceil(padTop + drawH + padBottom);
@@ -183,15 +355,20 @@ function drawPlan() {
   ctx.fillText(
     `Floor ${currentFloor} Top View — Plot ${fmtM(pw)} × ${fmtM(pl)} ${u} (Grid in ${u})`,
     padLeft,
-    28
+    26
   );
   ctx.fillStyle = "#475569";
   ctx.font = "500 11px Inter, system-ui, sans-serif";
   ctx.fillText(
     `Facing: ${model.facing} | Terrain: ${model.terrain}${model.terrain === "sloped" ? ` (${fmtM(model.slope, 1)}°)` : ""} | Climate: ${model.weather}`,
     padLeft,
-    46
+    43
   );
+  if (stairHeader) {
+    ctx.fillStyle = "#334155";
+    ctx.font = "500 10.5px Inter, system-ui, sans-serif";
+    ctx.fillText(stairHeader, padLeft, 58);
+  }
 
   // Diagonal hatch pattern for setback zone
   const patCanvas = document.createElement("canvas");
@@ -206,7 +383,7 @@ function drawPlan() {
   ctx.fillStyle = hatch;
   ctx.fillRect(padLeft, padTop, drawW, drawH);
 
-  // Minor & major meter grid lines
+  // Minor & major grid lines
   const eps = 1e-5;
   ctx.textBaseline = "middle";
   for (let x = 0; x <= pw + eps; x += minorStep) {
@@ -254,13 +431,13 @@ function drawPlan() {
   ctx.strokeRect(padLeft, padTop, drawW, drawH);
   ctx.restore();
 
-  // Buildable area base
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(sx(model.bx), sy(model.by + model.bh), model.bw * scale, model.bh * scale);
-
-  // Rooms
+  // Rooms (fill -> stair geometry overlay -> border)
   for (const r of floorRooms) {
-    const [fill, stroke] = ROOM_COLORS[r.type] || ["#f1f5f9", "#334155"];
+    const isStair = r.type === "staircase";
+    const isExtStair = isStair && r.is_exterior;
+    const [baseFill, baseStroke] = ROOM_COLORS[r.type] || ["#f1f5f9", "#334155"];
+    const fill = isExtStair ? EXTERIOR_STAIR_COLORS.fill : baseFill;
+    const stroke = isExtStair ? EXTERIOR_STAIR_COLORS.accent : baseStroke;
     const rx = sx(r.x);
     const ry = sy(r.y + r.height);
     const rw = r.width * scale;
@@ -269,15 +446,26 @@ function drawPlan() {
 
     ctx.fillStyle = fill;
     ctx.fillRect(rx, ry, rw, rh);
+
+    if (isStair) {
+      drawStairOverlay(ctx, r, sx, sy, scale);
+    }
+
     if (isHovered) {
       ctx.fillStyle = "rgba(14, 165, 233, 0.18)";
       ctx.fillRect(rx, ry, rw, rh);
     }
-    ctx.strokeStyle = isHovered ? "#0284c7" : "#1e293b";
-    ctx.lineWidth = isHovered ? 3 : 2.1;
-    ctx.strokeRect(rx, ry, rw, rh);
 
-    if (rw > 10 && rh > 10) {
+    ctx.save();
+    if (isExtStair && !isHovered) {
+      ctx.setLineDash([6, 3]);
+    }
+    ctx.strokeStyle = isHovered ? "#0284c7" : (isExtStair ? EXTERIOR_STAIR_COLORS.border : "#1e293b");
+    ctx.lineWidth = isHovered ? 3 : (isExtStair ? 1.9 : 2.1);
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.restore();
+
+    if (!isStair && rw > 10 && rh > 10) {
       ctx.strokeStyle = stroke;
       ctx.globalAlpha = 0.5;
       ctx.lineWidth = 0.9;
@@ -346,7 +534,10 @@ function drawPlan() {
 
   // Room labels & origin pins
   for (const r of floorRooms) {
-    const [, stroke] = ROOM_COLORS[r.type] || ["#f1f5f9", "#334155"];
+    const isStair = r.type === "staircase";
+    const isExtStair = isStair && r.is_exterior;
+    const [, baseStroke] = ROOM_COLORS[r.type] || ["#f1f5f9", "#334155"];
+    const stroke = isExtStair ? EXTERIOR_STAIR_COLORS.accent : baseStroke;
     const rx = sx(r.x);
     const ry = sy(r.y + r.height);
     const rw = r.width * scale;
@@ -364,21 +555,50 @@ function drawPlan() {
     }
 
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const shortShape = r.stair_shape ? (STAIR_SHAPE_SHORT[r.stair_shape] || r.stair_shape) : "";
+
     if (rw >= 62 && rh >= 58) {
+      if (isStair) {
+        drawLabelPill(ctx, cx, cy, Math.min(rw - 8, Math.max(70, rw * 0.82)), 44);
+      }
       ctx.fillStyle = "#0f172a"; ctx.font = `700 ${Math.max(9, Math.min(12, rw / 10))}px Inter, sans-serif`;
       ctx.fillText(r.label, cx, cy - 11);
       ctx.fillStyle = stroke; ctx.font = "600 9.5px Inter, sans-serif";
-      ctx.fillText(`${fmtM(r.width)}×${fmtM(r.height)} ${u}`, cx, cy + 3);
+      const midText = isStair && shortShape
+        ? `${shortShape}${r.risers != null ? ` · ${r.risers}R` : ""}`
+        : `${fmtM(r.width)}×${fmtM(r.height)} ${u}`;
+      ctx.fillText(midText, cx, cy + 3);
       ctx.fillStyle = "#334155"; ctx.font = "500 9px Inter, sans-serif";
-      ctx.fillText(`${fmtM(r.area, 1)} ${u}²`, cx, cy + 16);
-    } else if (rw >= 40 && rh >= 32) {
+      ctx.fillText(isStair ? `${fmtM(r.width)}×${fmtM(r.height)} ${u}` : `${fmtM(r.area, 1)} ${u}²`, cx, cy + 16);
+    } else if (isStair && rw >= 34 && rh >= 85) {
+      // Narrow tall exterior/interior staircase flight (e.g., ~4 ft wide straight run)
+      drawLabelPill(ctx, cx, cy, Math.min(rw - 4, 48), 52);
       ctx.fillStyle = "#0f172a"; ctx.font = "700 8.5px Inter, sans-serif";
-      ctx.fillText(r.id, cx, cy - 4);
+      ctx.fillText(r.id, cx, cy - 17);
+      ctx.fillStyle = stroke; ctx.font = "700 8px Inter, sans-serif";
+      ctx.fillText(r.is_exterior ? "Out" : "In", cx, cy - 6);
+      if (shortShape) {
+        ctx.fillStyle = "#334155"; ctx.font = "600 7.5px Inter, sans-serif";
+        ctx.fillText(shortShape, cx, cy + 5);
+      }
+      if (r.risers != null) {
+        ctx.fillStyle = "#334155"; ctx.font = "600 7.5px Inter, sans-serif";
+        ctx.fillText(`${r.risers}R`, cx, cy + 16);
+      }
+    } else if (rw >= 40 && rh >= 32) {
+      if (isStair) {
+        drawLabelPill(ctx, cx, cy, Math.min(rw - 4, 48), 26);
+      }
+      ctx.fillStyle = "#0f172a"; ctx.font = "700 8.5px Inter, sans-serif";
+      ctx.fillText(isStair || r.type === "corridor" ? r.id : r.label, cx, cy - 4, rw - 6);
       ctx.fillStyle = stroke; ctx.font = "600 8px Inter, sans-serif";
       ctx.fillText(`${fmtM(r.width)}×${fmtM(r.height)}${u}`, cx, cy + 7);
     } else {
+      if (isStair) {
+        drawLabelPill(ctx, cx, cy, Math.min(rw - 2, 26), 13);
+      }
       ctx.fillStyle = "#0f172a"; ctx.font = "700 7.5px Inter, sans-serif";
-      ctx.fillText(r.id, cx, cy);
+      ctx.fillText(isStair || r.type === "corridor" ? r.id : r.label, cx, cy, Math.max(rw - 4, 20));
     }
   }
 
@@ -455,19 +675,76 @@ function drawPlan() {
 function updateSchedule() {
   const rooms = currentModel.rooms.filter((r) => r.floor === currentFloor);
   el("scheduleBody").innerHTML = rooms
-    .map(
-      (r) => `<tr>
-        <td><strong>${esc(r.label)}</strong><div class="mono" style="color:#64748b;font-size:0.7rem">${esc(r.id)}</div></td>
+    .map((r) => {
+      let extra = esc(r.id);
+      if (r.type === "staircase" && r.stair_shape) {
+        const parts = [r.id, r.is_exterior ? "Out" : "In", STAIR_SHAPE_SHORT[r.stair_shape] || r.stair_shape];
+        if (r.risers != null) parts.push(`${r.risers}R`);
+        extra = esc(parts.join(" · "));
+      }
+      return `<tr>
+        <td><strong>${esc(r.label)}</strong><div class="mono" style="color:#64748b;font-size:0.7rem">${extra}</div></td>
         <td class="mono">(${fmtM(r.x)}, ${fmtM(r.y)})</td>
         <td class="mono">${fmtM(r.width)}×${fmtM(r.height)}</td>
         <td class="mono">${fmtM(r.area, 1)}</td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join("");
+}
+
+function renderInspector(hit, pHit = null) {
+  const u = currentModel.sourceUnit;
+  if (pHit) {
+    const span = pHit.floors.length > 1 ? `Floor 1 → ${Math.max(...pHit.floors)}` : `Floor ${pHit.floors[0]}`;
+    const gndNote = pHit.inside_ground_room ? `<br>Ground floor room: <span class="mono">${esc(pHit.inside_ground_room)}</span>` : "";
+    el("inspectorBox").innerHTML =
+      `<strong>Pillar ${esc(pHit.id)}</strong> (<span class="mono">${esc(pHit.kind)}</span>)<br>` +
+      `Position: <span class="mono">(${fmtM(pHit.x)}, ${fmtM(pHit.y)}) ${u}</span><br>` +
+      `Size: <span class="mono">${fmtM(pHit.size)} × ${fmtM(pHit.size)} ${u}</span> · ${span} (grounded)${gndNote}<br>` +
+      `Role: ${esc(pHit.reason)}`;
+    return;
+  }
+  if (!hit) {
+    el("inspectorBox").textContent = "Setback / open plot margin. Hover over any room or pillar to inspect details.";
+    return;
+  }
+  let html =
+    `<strong>${esc(hit.label)}</strong> (<span class="mono">${esc(hit.id)}</span>)<br>` +
+    `Type: <span class="mono">${esc(hit.type)}</span> · Floor ${hit.floor}<br>` +
+    `Origin (SW): <span class="mono">(${fmtM(hit.x)}, ${fmtM(hit.y)}) ${u}</span><br>` +
+    `NE Corner: <span class="mono">(${fmtM(hit.x + hit.width)}, ${fmtM(hit.y + hit.height)}) ${u}</span><br>` +
+    `Size: <span class="mono">${fmtM(hit.width)} × ${fmtM(hit.height)} ${u}</span> (${fmtM(hit.area, 2)} ${u}²)<br>` +
+    `Doors: ${hit.doors.length} · Windows: ${hit.windows.length}`;
+
+  if (hit.type === "staircase" && hit.stair_shape) {
+    const locTxt = hit.is_exterior
+      ? (hit.in_setback ? "Outside (in setback)" : "Outside (attached bay)")
+      : "Inside";
+    const roleTxt = STAIR_ROLE_LABEL[hit.stair_role] || hit.stair_role || "—";
+    const shapeTxt = STAIR_SHAPE_LONG[hit.stair_shape] || hit.stair_shape;
+    const stepSpec = formatStairStepSpec(hit, u);
+
+    html += `<br><hr style="border:none;border-top:1px solid #e2e8f0;margin:6px 0;">`;
+    html += `Placement: <strong>${esc(locTxt)}</strong><br>`;
+    html += `Role: ${esc(roleTxt)}${hit.stair_leg != null ? ` (Leg ${esc(hit.stair_leg)})` : ""}<br>`;
+    html += `Shape: ${esc(shapeTxt)}<br>`;
+    if (hit.stair_width != null) {
+      html += `Flight width: <span class="mono">${fmtM(hit.stair_width)} ${u}</span><br>`;
+    }
+    if (stepSpec) {
+      html += `Steps: <span class="mono">${esc(stepSpec)}</span>`;
+    }
+    if (hit.stair_fits === false) {
+      html += `<br><span style="color:#b91c1c;font-weight:600;">Exceeds available stair bay dimensions</span>`;
+    }
+  }
+  el("inspectorBox").innerHTML = html;
 }
 
 function loadModel(data, label) {
   currentModel = normalizeToMeters(data);
+  hoveredRoomId = null;
+  hoveredPillarId = null;
   if (!currentModel.floors.includes(currentFloor)) currentFloor = currentModel.floors[0];
   el("floorSelect").innerHTML = currentModel.floors
     .map((f) => `<option value="${f}" ${f === currentFloor ? "selected" : ""}>Floor ${f}</option>`)
@@ -478,12 +755,13 @@ function loadModel(data, label) {
   document.querySelectorAll(".unit-label").forEach((span) => {
     span.textContent = currentModel.sourceUnit;
   });
+  el("inspectorBox").textContent = "Move cursor over any room or pillar on the grid to inspect coordinates, dimensions, doors, windows, staircase bends, and columns.";
   updateSchedule();
   drawPlan();
   setStatus(`Loaded ${label} (coordinates in ${currentModel.sourceUnit}).`, "ok");
 }
 
-const STORE = "pyxelplot:design";
+const STORE = "pyxelplot:design:v3";
 if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
 window.addEventListener("storage", (e) => { if (e.key === STORE) fetchOutputJson(); });
 
@@ -570,25 +848,7 @@ el("planCanvas").addEventListener("mousemove", (e) => {
     hoveredPillarId = newPId;
     hoveredRoomId = newRId;
     drawPlan();
-    if (pHit) {
-      const span = pHit.floors.length > 1 ? `Floor 1 → ${Math.max(...pHit.floors)}` : `Floor ${pHit.floors[0]}`;
-      const gndNote = pHit.inside_ground_room ? `<br>Ground floor room: <span class="mono">${esc(pHit.inside_ground_room)}</span>` : "";
-      el("inspectorBox").innerHTML =
-        `<strong>Pillar ${esc(pHit.id)}</strong> (<span class="mono">${esc(pHit.kind)}</span>)<br>` +
-        `Position: <span class="mono">(${fmtM(pHit.x)}, ${fmtM(pHit.y)}) ${currentModel.sourceUnit}</span><br>` +
-        `Size: <span class="mono">${fmtM(pHit.size)} × ${fmtM(pHit.size)} ${currentModel.sourceUnit}</span> · ${span} (grounded)${gndNote}<br>` +
-        `Role: ${esc(pHit.reason)}`;
-    } else if (hit) {
-      el("inspectorBox").innerHTML =
-        `<strong>${esc(hit.label)}</strong> (<span class="mono">${esc(hit.id)}</span>)<br>` +
-        `Type: <span class="mono">${esc(hit.type)}</span> · Floor ${hit.floor}<br>` +
-        `Origin (SW): <span class="mono">(${fmtM(hit.x)}, ${fmtM(hit.y)}) ${currentModel.sourceUnit}</span><br>` +
-        `NE Corner: <span class="mono">(${fmtM(hit.x + hit.width)}, ${fmtM(hit.y + hit.height)}) ${currentModel.sourceUnit}</span><br>` +
-        `Size: <span class="mono">${fmtM(hit.width)} × ${fmtM(hit.height)} ${currentModel.sourceUnit}</span> (${fmtM(hit.area, 2)} ${currentModel.sourceUnit}²)<br>` +
-        `Doors: ${hit.doors.length} · Windows: ${hit.windows.length}`;
-    } else {
-      el("inspectorBox").textContent = "Setback / open plot margin. Hover over any room or pillar to inspect details.";
-    }
+    renderInspector(hit, pHit);
   }
 });
 

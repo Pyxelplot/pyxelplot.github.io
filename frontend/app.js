@@ -26,15 +26,22 @@ function syncUnitLabels() {
   });
 }
 
-const LENGTH_FIELDS = ["plot_width", "plot_length", "setback_front", "setback_rear", "setback_left", "setback_right", "wall_height"];
+const LENGTH_FIELDS = [
+  "plot_width", "plot_length",
+  "setback_front", "setback_rear", "setback_left", "setback_right",
+  "wall_height", "stair_width",
+];
 
 function convertLengths() {
-  const factor = el("unit").value === "ft" ? 1 / 0.3048 : 0.3048;
+  const isFt = el("unit").value === "ft";
+  const factor = isFt ? 1 / 0.3048 : 0.3048;
   LENGTH_FIELDS.forEach((id) => {
     const input = el(id);
+    if (!input) return;
     input.step = "any";
-    if (id.startsWith("plot_")) input.min = el("unit").value === "ft" ? "9.84" : "3";
-    if (id === "wall_height") input.min = el("unit").value === "ft" ? "7.87" : "2.4";
+    if (id.startsWith("plot_")) input.min = isFt ? "9.84" : "3";
+    if (id === "wall_height") input.min = isFt ? "7.87" : "2.4";
+    if (id === "stair_width") input.min = isFt ? "2.95" : "0.9";
     if (input.value !== "") input.value = String(Math.round(Number(input.value) * factor * 100) / 100);
   });
 }
@@ -47,6 +54,33 @@ function syncTerrainControl() {
     slopeInput.value = "0";
   } else if (Number(slopeInput.value) === 0) {
     slopeInput.value = "10";
+  }
+}
+
+function syncStairControls() {
+  const mainSel = el("stair_main_location");
+  const terraceSel = el("stair_terrace_location");
+  const widthInput = el("stair_width");
+  const shapeSel = el("stair_shape");
+  const hint = el("stairHint");
+  if (!mainSel || !terraceSel) return;
+
+  const floors = parseInt(el("floors").value, 10) || 1;
+  const needsMain = floors > 1;
+  const needsAny = needsMain || terraceSel.value !== "none";
+
+  mainSel.disabled = !needsMain;
+  if (widthInput) widthInput.disabled = !needsAny;
+  if (shapeSel) shapeSel.disabled = !needsAny;
+
+  if (hint) {
+    if (!needsAny) {
+      hint.textContent = "No staircase selected for a 1-floor plan without terrace access.";
+    } else if (!needsMain) {
+      hint.textContent = "1 floor: only Top Floor to Terrace applies. Default width ≈ 4 ft (1.22 m); bends and mid-landings are added automatically as needed.";
+    } else {
+      hint.textContent = "Default width ≈ 4 ft (1.22 m). Floor-to-floor applies between levels; bends (90°/180°) and mid-landings are added automatically as needed.";
+    }
   }
 }
 
@@ -64,10 +98,11 @@ async function checkBackend() {
 }
 
 function collectInputPayload() {
+  const unit = el("unit").value;
   return {
     plot_width: Number(el("plot_width").value),
     plot_length: Number(el("plot_length").value),
-    unit: el("unit").value,
+    unit,
     terrain: el("terrain").value,
     slope_angle_deg: Number(el("slope_angle_deg").value || 0),
     weather: el("weather").value,
@@ -84,6 +119,10 @@ function collectInputPayload() {
     study_room: el("study_room").checked,
     vastu_preference: el("vastu_preference").checked,
     architectural_style: el("architectural_style").value,
+    stair_main_location: el("stair_main_location")?.value || "inside",
+    stair_terrace_location: el("stair_terrace_location")?.value || "outside",
+    stair_width: Number(el("stair_width")?.value || (unit === "ft" ? 4.0 : 1.22)),
+    stair_shape: el("stair_shape")?.value || "auto",
     setback_front: Number(el("setback_front").value || 0),
     setback_rear: Number(el("setback_rear").value || 0),
     setback_left: Number(el("setback_left").value || 0),
@@ -103,6 +142,21 @@ function formatOpenings(list, unit) {
       return `<div><span class="mono">${esc(o.wall)}</span> ${esc(o.width)}×${esc(o.height)}${esc(unit)} @${esc(o.offset)}${esc(unit)}${extra}</div>`;
     })
     .join("");
+}
+
+function formatStairMeta(r, unit) {
+  if (r.type !== "staircase" || !r.stair_shape) return "";
+  const loc = r.is_exterior ? "Outside" : "Inside";
+  const shapeLabel = {
+    straight: "Straight",
+    u_shape: "U-180°",
+    l_shape: "L-90°",
+  }[r.stair_shape] || r.stair_shape;
+  const parts = [loc, shapeLabel];
+  if (r.risers != null) parts.push(`${r.risers}R`);
+  if (r.stair_width != null) parts.push(`${r.stair_width}${unit} wide`);
+  if (r.in_setback) parts.push("in setback");
+  return `<div class="mono" style="font-size:0.75em;color:#475569;">${esc(parts.join(" · "))}</div>`;
 }
 
 function populateFloorFilter(rooms) {
@@ -134,9 +188,10 @@ function renderRoomsTable(rooms, unit) {
     .map((r) => {
       const area = r.area ?? Math.round(r.width * r.height * 100) / 100;
       const label = r.label || r.type.replace(/_/g, " ");
+      const stairMeta = formatStairMeta(r, unit);
       return `<tr>
         <td class="mono">${esc(r.id)}</td>
-        <td><strong>${esc(label)}</strong></td>
+        <td><strong>${esc(label)}</strong>${stairMeta}</td>
         <td class="mono">${esc(r.type)}</td>
         <td>${esc(r.floor)}</td>
         <td class="mono">${esc(r.x)} ${esc(unit)}</td>
@@ -151,13 +206,21 @@ function renderRoomsTable(rooms, unit) {
     .join("");
 }
 
-const PLAN_FILL = { living_room: "#bfdbfe", dining: "#fed7aa", kitchen: "#fde68a", bedroom: "#c7d2fe",
-  master_bedroom: "#ddd6fe", bathroom: "#a5f3fc", balcony: "#bbf7d0", garage: "#cbd5e1", study: "#f5d0fe" };
+const PLAN_FILL = {
+  living_room: "#bfdbfe", dining: "#fed7aa", kitchen: "#fde68a", bedroom: "#c7d2fe",
+  master_bedroom: "#ddd6fe", bathroom: "#a5f3fc", dressing: "#f3e8d8", store: "#eee7dc",
+  balcony: "#bbf7d0", garage: "#cbd5e1", study: "#f5d0fe", staircase: "#e2e8f0",
+};
 
 function thumbnail(option) {
   const { plot_width: w, plot_length: h } = option.summary;
-  const rects = option.rooms.filter((r) => r.floor === 1).map((r) =>
-    `<rect x="${Number(r.x)}" y="${h - r.y - r.height}" width="${Number(r.width)}" height="${Number(r.height)}" fill="${PLAN_FILL[r.type] || "#eef2f8"}" stroke="#14213d" stroke-width="${w / 150}"/>`).join("");
+  const sw = w / 150;
+  const rects = option.rooms.filter((r) => r.floor === 1).map((r) => {
+    const isExtStair = r.type === "staircase" && r.is_exterior;
+    const fill = isExtStair ? "#e0f2fe" : (PLAN_FILL[r.type] || "#eef2f8");
+    const dash = isExtStair ? ` stroke-dasharray="${sw * 4},${sw * 2}"` : "";
+    return `<rect x="${Number(r.x)}" y="${h - r.y - r.height}" width="${Number(r.width)}" height="${Number(r.height)}" fill="${fill}" stroke="#14213d" stroke-width="${sw}"${dash}/>`;
+  }).join("");
   const ps = Math.max(w, h) / 48;
   const dots = (option.pillars || []).filter((p) => (p.floors || [1]).includes(1)).map((p) =>
     `<rect x="${Number(p.x) - ps / 2}" y="${h - Number(p.y) - ps / 2}" width="${ps}" height="${ps}" fill="${p.kind === "transfer" ? "#dc2626" : "#0f172a"}"/>`).join("");
@@ -213,7 +276,8 @@ async function showMore() {
     else renderOptions(currentData);
     setStatus(added.length ? `Added ${added.length} more (${currentData.options.length} of ${MAX_OPTIONS} total).` : "No more distinct designs for these inputs.", "ok");
   } catch (err) {
-    setStatus(`Backend error: ${err.message}`, "err");
+    const localHint = API_BASE.startsWith("http://127.0.0.1") ? " (make sure your local backend is running on port 8002)" : "";
+    setStatus(`Backend error: ${err.message}${localHint}`, "err");
   } finally {
     btn.disabled = false;
   }
@@ -235,12 +299,37 @@ function renderDesign(data) {
     warningBox.classList.add("hidden");
   }
 
+  let plotVal = "—";
+  if (s.plot_area != null) {
+    plotVal = s.unused_pct != null
+      ? `${s.plot_area} ${unit}² (${s.unused_pct}% unused)`
+      : `${s.plot_area} ${unit}²`;
+  }
+
+  let buildableVal = "—";
+  if (s.buildable_width != null) {
+    buildableVal = s.ground_coverage_pct != null
+      ? `${s.buildable_width} × ${s.buildable_length} ${unit} (${s.ground_coverage_pct}% cov.)`
+      : `${s.buildable_width} × ${s.buildable_length} ${unit}`;
+  }
+
+  let builtVal = "—";
+  if (s.total_built_area != null) {
+    builtVal = s.exterior_stair_area > 0
+      ? `${s.total_built_area} ${unit}² (incl. ${s.exterior_stair_area} ext. stair)`
+      : `${s.total_built_area} ${unit}²`;
+  }
+
+  const pillarsVal = Array.isArray(data.pillars)
+    ? `${data.pillars.length} (${data.pillars.filter((p) => p.kind === "transfer").length} transfer)`
+    : (s.pillar_count != null ? `${s.pillar_count} (${s.transfer_pillar_count || 0} transfer)` : "—");
+
   const cards = [
-    ["Plot Area", s.plot_area != null ? `${s.plot_area} ${unit}²` : "—"],
-    ["Buildable Footprint", s.buildable_width != null ? `${s.buildable_width} × ${s.buildable_length} ${unit}` : "—"],
-    ["Total Built Area", s.total_built_area != null ? `${s.total_built_area} ${unit}²` : "—"],
+    ["Plot Area", plotVal],
+    ["Buildable Footprint", buildableVal],
+    ["Total Built Area", builtVal],
     ["Floors", s.floors ?? "—"],
-    ["Pillars", Array.isArray(data.pillars) ? `${data.pillars.length} (${data.pillars.filter((p) => p.kind === "transfer").length} transfer)` : (s.pillar_count != null ? `${s.pillar_count} (${s.transfer_pillar_count || 0} transfer)` : "—")],
+    ["Pillars", pillarsVal],
     ["Foundation", s.foundation_type ?? "—"],
     ["Roof System", s.roof_type ?? "—"],
   ];
@@ -281,7 +370,8 @@ async function handleGenerate(event) {
     setStatus(`Generated ${data.rooms.length} rooms. The floor plan is updated.`, "ok");
     checkBackend();
   } catch (err) {
-    setStatus(`Backend error: ${err.message}`, "err");
+    const localHint = API_BASE.startsWith("http://127.0.0.1") ? " (make sure your local backend is running on port 8002)" : "";
+    setStatus(`Backend error: ${err.message}${localHint}`, "err");
   } finally {
     btn.disabled = false;
   }
@@ -322,12 +412,26 @@ function switchTab(mode) {
   });
   el("copyJsonBtn").classList.toggle("hidden", mode !== "json");
   el("floorFilter").parentElement.classList.toggle("hidden", mode !== "table");
+  if (mode === "plan" && currentData) {
+    refreshPlanFrame();
+  }
 }
 
-const STORE = "pyxelplot:design";
+const STORE = "pyxelplot:design:v3";
+try { localStorage.removeItem("pyxelplot:design"); } catch {}
+
+function refreshPlanFrame() {
+  try {
+    const win = el("panelPlan")?.contentWindow;
+    if (win && typeof win.fetchOutputJson === "function") {
+      win.fetchOutputJson();
+    }
+  } catch {}
+}
 
 function saveDesign(data) {
   try { localStorage.setItem(STORE, JSON.stringify(data)); } catch {}
+  refreshPlanFrame();
 }
 
 function fillForm(input = {}) {
@@ -342,6 +446,7 @@ function fillForm(input = {}) {
   });
   syncUnitLabels();
   el("slope_angle_deg").disabled = el("terrain").value !== "sloped";
+  syncStairControls();
 }
 
 function addSteppers() {
@@ -358,6 +463,7 @@ function addSteppers() {
       b.addEventListener("click", (e) => {
         e.preventDefault();
         input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), Number(input.value) + dir)));
+        if (id === "floors") syncStairControls();
       });
       return b;
     };
@@ -370,6 +476,11 @@ el("unit").addEventListener("change", () => {
   convertLengths();
 });
 el("terrain").addEventListener("change", syncTerrainControl);
+el("floors").addEventListener("input", syncStairControls);
+el("floors").addEventListener("change", syncStairControls);
+if (el("stair_terrace_location")) {
+  el("stair_terrace_location").addEventListener("change", syncStairControls);
+}
 el("designForm").addEventListener("submit", handleGenerate);
 el("loadLatestBtn").addEventListener("click", loadLatestJsonFile);
 el("downloadJsonBtn").addEventListener("click", downloadOutputJson);
@@ -409,19 +520,24 @@ el("jsonUpload").addEventListener("change", async (e) => {
 
 syncUnitLabels();
 syncTerrainControl();
-checkBackend();
 addSteppers();
+syncStairControls();
+checkBackend();
 el("moreBtn").addEventListener("click", showMore);
 el("optionBar").addEventListener("click", (e) => {
   const card = e.target.closest(".option-card");
   if (card) selectOption(Number(card.dataset.i));
 });
+el("panelPlan")?.addEventListener("load", () => {
+  if (currentData) refreshPlanFrame();
+});
 switchTab("plan");
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(STORE)); } catch {}
-if (saved) {
+if (saved && saved.summary && saved.summary.unused_setback_area != null && Array.isArray(saved.pillars)) {
   renderDesign(saved);
   fillForm(saved.input);
 } else {
+  try { localStorage.removeItem(STORE); } catch {}
   loadLatestJsonFile();
 }

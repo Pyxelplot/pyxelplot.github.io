@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pyxelplot — Generative House Planner</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -22,7 +22,7 @@
         Upload .json
         <input type="file" id="jsonUpload" accept=".json,application/json" hidden />
       </label>
-      <a href="./plot2d.html" class="btn btn-secondary" style="text-decoration:none;">Open full plan</a>
+      <a href="./plot2d.html?v=3" class="btn btn-secondary" style="text-decoration:none;">Open full plan</a>
       <button type="button" id="downloadJsonBtn" class="btn btn-secondary">Download output.json</button>
     </div>
   </header>
@@ -147,16 +147,58 @@
         </fieldset>
 
         <fieldset>
-          <legend>Setbacks &amp; Floor Height (<span class="unit-label">m</span>)</legend>
-          <div class="grid-3">
-            <label>Front <input type="number" id="setback_front" step="0.1" min="0" value="1.5" /></label>
-            <label>Rear <input type="number" id="setback_rear" step="0.1" min="0" value="1.0" /></label>
-            <label>Wall Height <input type="number" id="wall_height" step="0.1" min="2.4" value="3.0" /></label>
+          <legend>Staircase Options</legend>
+          <div class="grid-2">
+            <label>
+              Floor-to-Floor Staircase
+              <select id="stair_main_location" name="stair_main_location" disabled>
+                <option value="inside" selected>Inside house</option>
+                <option value="outside">Outside house</option>
+              </select>
+            </label>
+            <label>
+              Top Floor to Terrace
+              <select id="stair_terrace_location" name="stair_terrace_location">
+                <option value="outside" selected>Outside house</option>
+                <option value="inside">Inside house</option>
+                <option value="none">No terrace stair</option>
+              </select>
+            </label>
           </div>
           <div class="grid-2">
-            <label>Left <input type="number" id="setback_left" step="0.1" min="0" value="1.0" /></label>
-            <label>Right <input type="number" id="setback_right" step="0.1" min="0" value="1.0" /></label>
+            <label>
+              Stair Width (<span class="unit-label">m</span>)
+              <input type="number" id="stair_width" name="stair_width" step="0.05" min="0.9" value="1.22" />
+            </label>
+            <label>
+              Stair Shape / Bends
+              <select id="stair_shape" name="stair_shape">
+                <option value="auto" selected>Auto (add bend if needed)</option>
+                <option value="straight">Straight (0 bends)</option>
+                <option value="u_shape">U-shaped / Dog-legged (180°)</option>
+                <option value="l_shape">L-shaped (90°)</option>
+              </select>
+            </label>
           </div>
+          <p id="stairHint" class="subtitle" style="margin: 0.35rem 0 0;">
+            Default width ≈ 4 ft (1.22 m). Floor-to-floor applies when Floors &gt; 1; bends (90°/180°) and mid-landings are added automatically as needed.
+          </p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Buffer / Setbacks &amp; Floor Height (<span class="unit-label">m</span>)</legend>
+          <div class="grid-3">
+            <label>Front <input type="number" id="setback_front" name="setback_front" step="any" min="0" value="0.305" /></label>
+            <label>Rear <input type="number" id="setback_rear" name="setback_rear" step="any" min="0" value="0.305" /></label>
+            <label>Wall Height <input type="number" id="wall_height" name="wall_height" step="0.1" min="2.4" value="3.0" /></label>
+          </div>
+          <div class="grid-2">
+            <label>Left <input type="number" id="setback_left" name="setback_left" step="any" min="0" value="0.305" /></label>
+            <label>Right <input type="number" id="setback_right" name="setback_right" step="any" min="0" value="0.305" /></label>
+          </div>
+          <p class="subtitle" style="margin: 0.35rem 0 0;">
+            Default 1 ft (0.305 m) buffer on every side. Rooms notch cleanly around stairs to avoid wasted space.
+          </p>
         </fieldset>
 
         <fieldset>
@@ -201,7 +243,7 @@
         </div>
       </div>
 
-      <iframe id="panelPlan" src="./plot2d.html?embed=1" title="2D floor plan"></iframe>
+      <iframe id="panelPlan" src="./plot2d.html?embed=1&amp;v=3" title="2D floor plan"></iframe>
 
       <div id="panelTable" class="table-wrap hidden">
         <table id="roomsTable">
@@ -234,6 +276,18 @@
     </section>
   </main>
 
-  <script src="./app.js"></script>
+  <script>
+    (function () {
+      const floorsEl = document.getElementById("floors");
+      const mainStairEl = document.getElementById("stair_main_location");
+      function syncMainStair() {
+        mainStairEl.disabled = (parseInt(floorsEl.value, 10) || 1) <= 1;
+      }
+      floorsEl.addEventListener("input", syncMainStair);
+      floorsEl.addEventListener("change", syncMainStair);
+      syncMainStair();
+    })();
+  </script>
+  <script src="./app.js?v=3"></script>
 </body>
 </html>
