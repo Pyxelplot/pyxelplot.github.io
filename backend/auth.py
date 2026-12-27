@@ -1,7 +1,15 @@
 """Accounts, e-mail OTP and sessions (standard library only)."""
-import hashlib, hmac, os, re, secrets, smtplib, sqlite3, threading, time
+import urllib.request
+import hashlib, hmac, json, os, re, secrets, smtplib, sqlite3, threading, time
 from email.message import EmailMessage
 from pathlib import Path
+
+ENV = Path(__file__).with_name(".env")
+if ENV.exists():
+    for line in ENV.read_text().splitlines():
+        key, sep, value = line.partition("=")
+        if sep and value.strip() and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), value.strip())
 
 DB = sqlite3.connect(Path(__file__).with_name("users.db"), check_same_thread=False)
 DB.executescript("""CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY,name TEXT,salt BLOB,pw BLOB);
@@ -23,6 +31,14 @@ def _limit(key, most=6, window=600):
     TRIES[key].append(now)
 
 def _send(email, code):
+    key = os.environ.get("BREVO_API_KEY")
+    if key:
+        body = {"sender": {"email": os.environ.get("MAIL_FROM", ""), "name": "Pyxelplot"}, "to": [{"email": email}],
+                "subject": "Your Pyxelplot code", "textContent": f"Your code is {code}. It expires in 10 minutes."}
+        req = urllib.request.Request("https://api.brevo.com/v3/smtp/email", json.dumps(body).encode(),
+                                     {"api-key": key, "Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=15).close()
+        return
     user, password = os.environ.get("SMTP_USER"), os.environ.get("SMTP_PASS")
     if not (user and password):
         print(f"[dev] OTP for {email}: {code}", flush=True)

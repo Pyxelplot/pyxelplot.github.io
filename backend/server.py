@@ -9,7 +9,7 @@ from plot_2d import generate_layout, generate_plots
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR.parent / "map-genre"
-HOME_DIR = next((p for p in (BASE_DIR.parent / "home", BASE_DIR.parent.parent / "pyxelplot-webs" / "home") if p.is_dir()), BASE_DIR.parent / "home")
+HOME_DIR = BASE_DIR.parent.parent / "pyxelplot-webs"
 BACKEND_OUTPUT = BASE_DIR / "output.json"
 FRONTEND_OUTPUT = FRONTEND_DIR / "output.json"
 import os
@@ -95,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect(prefix + "/")
             if path.startswith(prefix + "/"):
                 file = (root / (path[len(prefix) + 1:] or "index.html")).resolve()
-                if not file.is_relative_to(root.resolve()) or not file.is_file():
+                if "/." in path or not file.is_relative_to(root.resolve()) or not file.is_file():
                     return self._send_json(404, {"error": "Not found"})
                 body = file.read_bytes()
                 self.send_response(200)
@@ -128,8 +128,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/auth/me":
             name = auth.who(self._token())
             return self._send_json(200 if name else 401, {"name": name})
-        if path in ("/output.json", "/latest") and not auth.who(self._token()):
-            return self._send_json(401, {"error": "Sign in first."})
         if path == "/health":
             self._send_json(200, {"status": "ok", "service": "habitat-studio-backend", "port": PORT})
         elif path in ("/output.json", "/latest"):
@@ -164,8 +162,6 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.startswith("/auth/"):
             return self._auth(path)
-        if path == "/generate" and not auth.who(self._token()):
-            return self._send_json(401, {"error": "Sign in first."})
         if path != "/generate":
             self._send_json(404, {"error": "Not found"})
             return
