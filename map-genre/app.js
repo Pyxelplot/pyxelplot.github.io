@@ -388,8 +388,8 @@ function renderOptions(data) {
 }
 
 function selectOption(index) {
-  const { summary, rooms, pillars } = currentData.options[index];
-  const data = { ...currentData, summary, rooms, pillars: pillars || [], selected: index };
+  const { summary, rooms, pillars, walls } = currentData.options[index];
+  const data = { ...currentData, summary, rooms, pillars: pillars || [], walls: walls || [], selected: index };
   renderDesign(data);
   saveDesign(data);
 }

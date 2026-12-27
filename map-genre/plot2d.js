@@ -133,7 +133,6 @@ function normalizeToMeters(data) {
       })) : null,
       polygon: Array.isArray(r.polygon) ? r.polygon.map(([px, py]) => [m(px), m(py)]) : null,
       label_point: Array.isArray(r.label_point) ? [m(r.label_point[0]), m(r.label_point[1])] : null,
-      walls: r.walls || null,
       doors: (r.doors || []).map((d) => ({
         wall: d.wall || "south",
         offset: m(d.offset),
@@ -214,6 +213,7 @@ function normalizeToMeters(data) {
     pw, pl, bx, by, bw, bh,
     rooms,
     pillars,
+    walls: (data.walls || []).map((w) => ({ floor: w.floor, x1: m(w.x1), y1: m(w.y1), x2: m(w.x2), y2: m(w.y2), t: m(w.thickness) })),
     floors: floors.length ? floors : [1],
   };
 }
@@ -522,22 +522,6 @@ function drawPlan() {
     }
   }
 
-  // Wall thickness: thick outer walls, thin inner walls
-  for (const r of floorRooms) {
-    if (!r.walls) continue;
-    const [x, y, w, h] = [sx(r.x), sy(r.y + r.height), r.width * scale, r.height * scale];
-    const thin = Math.min(...Object.values(r.walls));
-    for (const [side, t] of Object.entries(r.walls)) {
-      const outer = t > thin + 0.001 || t > (model.sourceUnit === "ft" ? 0.5 : 0.15);
-      const p = Math.max(1.5, (outer ? t : t / 2) * scale);
-      ctx.fillStyle = outer ? "#334155" : "#94a3b8";
-      if (side === "north") ctx.fillRect(x, y, w, p);
-      if (side === "south") ctx.fillRect(x, y + h - p, w, p);
-      if (side === "west") ctx.fillRect(x, y, p, h);
-      if (side === "east") ctx.fillRect(x + w - p, y, p, h);
-    }
-  }
-
   // Doors & swing arcs
   for (const r of floorRooms) {
     for (const d of r.doors) {
@@ -566,7 +550,7 @@ function drawPlan() {
         hx = sx(r.x + r.width); hy = sy(r.y + off); ex = hx; ey = sy(r.y + off + dw); ox = hx - rad; oy = hy;
         aStart = -Math.PI / 2; aEnd = -Math.PI; ccw = true;
       }
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(4.4, scale * (model.sourceUnit === "ft" ? 1.0 : 0.3));
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4.4;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
       if (d.width > (model.sourceUnit === "ft" ? 4.9 : 1.5)) {
         ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#b45309"; ctx.lineWidth = 2;
@@ -692,6 +676,18 @@ function drawPlan() {
   }
 
   // Structural pillars (grounded from Floor 1)
+  ctx.save();
+  ctx.strokeStyle = "rgba(51, 65, 85, 0.75)";
+  ctx.lineCap = "square";
+  model.walls.filter((w) => w.floor === currentFloor).forEach((w) => {
+    ctx.lineWidth = w.t * scale;
+    ctx.beginPath();
+    ctx.moveTo(sx(w.x1), sy(w.y1));
+    ctx.lineTo(sx(w.x2), sy(w.y2));
+    ctx.stroke();
+  });
+  ctx.restore();
+
   const floorPillars = model.pillars.filter((p) => p.floors.includes(currentFloor));
   for (const p of floorPillars) {
     const px = sx(p.x), py = sy(p.y);

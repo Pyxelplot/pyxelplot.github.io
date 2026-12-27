@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script src="./guard.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pyxelplot — Generative House Planner</title>
   <link rel="icon" type="image/png" href="./logo.png?v=6" />
   <link rel="stylesheet" href="./styles.css?v=6" />
-  <script src="./auth.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +18,6 @@
       </div>
     </div>
     <div class="topbar-actions">
-      <a class="btn btn-ghost" href="../home/">Home</a>
       <span id="backendStatus" class="status-pill offline">Connecting…</span>
       <button type="button" id="themeToggleBtn" class="btn btn-ghost" title="Toggle dark or light theme">Dark mode</button>
       <button type="button" id="loadLatestBtn" class="btn btn-ghost">Load sample</button>

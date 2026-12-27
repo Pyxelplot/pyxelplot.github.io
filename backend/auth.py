@@ -1,0 +1,87 @@
+"""Accounts, e-mail OTP and sessions (standard library only)."""
+import hashlib, hmac, os, re, secrets, smtplib, sqlite3, threading, time
+from email.message import EmailMessage
+from pathlib import Path
+
+DB = sqlite3.connect(Path(__file__).with_name("users.db"), check_same_thread=False)
+DB.executescript("""CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY,name TEXT,salt BLOB,pw BLOB);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,email TEXT,expires REAL);""")
+LOCK = threading.RLock()
+PENDING, TRIES = {}, {}
+
+def _hash(pw, salt):
+    return hashlib.scrypt(pw.encode(), salt=salt, n=2**14, r=8, p=1)
+
+def _digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def _limit(key, most=6, window=600):
+    now = time.time()
+    TRIES[key] = [t for t in TRIES.get(key, []) if now - t < window]
+    if len(TRIES[key]) >= most:
+        raise ValueError("Too many attempts. Wait 10 minutes and try again.")
+    TRIES[key].append(now)
+
+def _send(email, code):
+    user, password = os.environ.get("SMTP_USER"), os.environ.get("SMTP_PASS")
+    if not (user and password):
+        print(f"[dev] OTP for {email}: {code}", flush=True)
+        return
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = "Your Pyxelplot code", user, email
+    msg.set_content(f"Your code is {code}. It expires in 10 minutes.")
+    with smtplib.SMTP_SSL(os.environ.get("SMTP_HOST", "smtp.gmail.com"), 465, timeout=15) as s:
+        s.login(user, password)
+        s.send_message(msg)
+
+def start(kind, data):
+    """Step 1 of sign up / sign in: check the details, then e-mail a code."""
+    email = str(data.get("email", "")).strip().lower()
+    pw = str(data.get("password", ""))
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ValueError("Enter a valid e-mail address.")
+    with LOCK:
+        _limit(email)
+        row = DB.execute("SELECT name,salt,pw FROM users WHERE email=?", (email,)).fetchone()
+        if kind == "signup":
+            if len(pw) < 8 or not re.search(r"[A-Za-z]", pw) or not re.search(r"\d", pw):
+                raise ValueError("Use 8 or more characters with letters and numbers.")
+            if row:
+                raise ValueError("This e-mail already has an account. Sign in instead.")
+            salt = secrets.token_bytes(16)
+            user = (str(data.get("name", "")).strip()[:60] or email.split("@")[0], salt, _hash(pw, salt))
+        else:
+            if not row or not hmac.compare_digest(_hash(pw, row[1]), row[2]):
+                raise ValueError("Wrong e-mail or password.")
+            user = None
+        code = f"{secrets.randbelow(10**6):06d}"
+        PENDING[email] = {"code": _digest(code), "expires": time.time() + 600, "left": 5, "user": user}
+    _send(email, code)
+
+def verify(data):
+    email = str(data.get("email", "")).strip().lower()
+    with LOCK:
+        p = PENDING.get(email)
+        if not p or time.time() > p["expires"] or p["left"] <= 0:
+            raise ValueError("Code expired. Start again.")
+        p["left"] -= 1
+        if not hmac.compare_digest(p["code"], _digest(str(data.get("code", "")))):
+            raise ValueError("That code is not right.")
+        del PENDING[email]
+        if p["user"]:
+            DB.execute("INSERT OR IGNORE INTO users VALUES(?,?,?,?)", (email, *p["user"]))
+        token = secrets.token_urlsafe(32)
+        DB.execute("INSERT INTO sessions VALUES(?,?,?)", (_digest(token), email, time.time() + 7 * 86400))
+        DB.commit()
+    return token
+
+def who(token):
+    with LOCK:
+        row = DB.execute("SELECT u.name FROM sessions s JOIN users u USING(email) WHERE token=? AND expires>?",
+                         (_digest(token), time.time())).fetchone()
+    return row and row[0]
+
+def logout(token):
+    with LOCK:
+        DB.execute("DELETE FROM sessions WHERE token=?", (_digest(token),))
+        DB.commit()
