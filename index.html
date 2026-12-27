@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pyxelplot — from plot to plan</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0c0b1d;--card:#17152f;--ink:#f4f1ff;--mut:#a9a4c9;--line:#302c55;--acc:#ffb454;--two:#5eead4;--wall:#efeaff}
+.light{--bg:#fbf7f0;--card:#fff;--ink:#1c1938;--mut:#5f5a7d;--line:#e6ded0;--acc:#c2620c;--two:#0f766e;--wall:#2b2752}
+*{box-sizing:border-box;margin:0}html{scroll-behavior:smooth;overflow-x:clip}.stage{max-width:100%;overflow:clip}@media(max-width:600px){nav{border-radius:24px;position:static;gap:12px}.plan{zoom:.82}}
+body{background:var(--bg);color:var(--ink);font:16px/1.65 "Space Grotesk",system-ui,sans-serif;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:-20%;z-index:-1;background:radial-gradient(40% 40% at 20% 25%,#6d4aff55,transparent 70%),radial-gradient(35% 35% at 80% 20%,#ff7a5940,transparent 70%),radial-gradient(40% 40% at 65% 85%,#14b8a640,transparent 70%);animation:drift 16s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(5%,4%) scale(1.1)}}
+nav{position:sticky;top:12px;z-index:5;display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin:12px auto;width:min(1180px,94vw);padding:10px 14px 10px 22px;border:1px solid var(--line);border-radius:99px;background:color-mix(in srgb,var(--card) 75%,transparent);backdrop-filter:blur(14px)}
+nav a{color:var(--mut);text-decoration:none}nav a:hover{color:var(--ink)}nav b{margin-right:auto;font-size:1.2rem}
+h1,h2{font-family:Fraunces,serif;font-weight:500;line-height:1.05}h1{font-size:clamp(2.8rem,6vw,5rem)}h2{font-size:clamp(2rem,4vw,3rem);margin-bottom:28px}
+h1 em{font-style:italic;background:linear-gradient(90deg,var(--acc),#ff6f91,var(--two),var(--acc));background-size:300%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 8s linear infinite}
+@keyframes shine{to{background-position:300%}}
+p{color:var(--mut);max-width:60ch}
+section{padding:90px 0;width:min(1140px,90vw);margin:auto}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:30px;align-items:center;min-height:80vh;padding:40px 0}
+button,.btn{font:600 .98rem "Space Grotesk",sans-serif;padding:11px 22px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block;transition:.25s}
+button:hover,.btn:hover{transform:translateY(-3px);border-color:var(--acc)}
+.pri,.chip.on{background:linear-gradient(100deg,var(--acc),#ff7a7a);color:#1b0f08;border:0;box-shadow:0 10px 30px #ff8a5455}
+.stage{height:430px;display:grid;place-items:center;perspective:1200px}
+.plan{position:relative;width:300px;height:340px;transform:rotateX(55deg) rotateZ(var(--turn,-40deg));transition:transform .25s;background:repeating-linear-gradient(0deg,#ffffff14 0 1px,transparent 1px 20px),repeating-linear-gradient(90deg,#ffffff14 0 1px,transparent 1px 20px);outline:1px dashed var(--mut);outline-offset:22px}
+.room{position:absolute;display:grid;place-items:center;border:var(--t,5px) solid var(--wall);color:#1c1938;font-weight:600;font-size:.8rem;transition:all .8s cubic-bezier(.7,0,.2,1);box-shadow:-1px 1px #7a72b0,-3px 3px #7a72b0,-5px 5px #6b639f,-7px 7px #6b639f,-9px 9px #5b548c,-11px 11px #5b548c,-24px 24px 30px #0007;animation:rise .9s both}
+.room:hover{transform:translateZ(24px);filter:brightness(1.12)}
+@keyframes rise{from{opacity:0;transform:translateZ(120px)}}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}.chip{padding:7px 15px;font-size:.85rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.card,details{background:color-mix(in srgb,var(--card) 85%,transparent);border:1px solid var(--line);border-radius:22px;padding:26px}
+.card{background-image:radial-gradient(260px at var(--x,-300px) var(--y,-300px),#ffb45430,transparent);transition:transform .3s}.card:hover{transform:translateY(-8px)}
+.card b{display:block;font:500 2.8rem Fraunces,serif;color:var(--two)}
+details{margin-bottom:12px;padding:18px 24px}summary{cursor:pointer;font-weight:600}
+.steps{counter-reset:s;border-left:2px solid var(--line);margin-left:18px}
+.steps div{counter-increment:s;position:relative;padding:0 0 38px 44px}
+.steps div:before{content:counter(s);position:absolute;left:-20px;top:0;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:2px solid var(--acc);font-weight:600}
+.cta{text-align:center;border:1px solid var(--line);border-radius:36px;padding:70px 24px;background:linear-gradient(120deg,#6d4aff33,#ff7a5933)}.cta p{margin:0 auto 24px}
+.rv{opacity:0;transform:translateY(50px);transition:.8s}.rv.on{opacity:1;transform:none}
+dialog{margin:auto;width:min(390px,92vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:24px;padding:30px}dialog::backdrop{background:#0009;backdrop-filter:blur(6px)}
+input,select{display:block;width:100%;margin:8px 0;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+.still *,.still body:before{animation:none!important;transition:none!important}.still .rv{opacity:1;transform:none}
+</style></head><body>
+<nav><b>Pyxelplot</b><a href="#overview">Overview</a><a href="#idea">Idea</a><a href="#manual">Manual</a><a href="#settings">Settings</a><a href="#about">About</a><a href="#more">More</a><button id="who">Sign in</button></nav>
+<section class="hero"><div><h1>Watch your plot<br><em>become a home.</em></h1><p style="margin:24px 0 28px">Tell Pyxelplot your plot, rooms and climate. It drafts several floor plans, with walls, stairs and columns, ready to compare.</p>
+<a class="btn pri" href="../map/">Design my home →</a> <a class="btn" href="#manual">See how it works</a></div>
+<div><div class="stage" id="stage"><div class="plan" id="plan" aria-label="Interactive sample floor plan"></div></div>
+<div class="ctl" id="layouts"></div><div class="ctl" id="walls"></div><p style="margin:10px auto;text-align:center;font-size:.8rem">Illustration: move your pointer, switch layouts and climates.</p></div></section>
+<section id="overview" class="rv"><h2>More than one answer</h2><div class="grid"><div class="card"><b>5</b><h3>Designs to compare</h3><p>Up to five layouts for the same plot, each with a rule-of-thumb score.</p></div><div class="card"><b>4</b><h3>Climates</h3><p>Outer walls and windows respond to hot, humid, cold or rainy weather.</p></div><div class="card"><b>5</b><h3>Floors</h3><p>Stairs sized from floor height, with suggested column positions.</p></div></div></section>
+<section id="idea" class="rv"><h2>Why we built it</h2><p style="font:500 1.6rem/1.5 Fraunces,serif;color:var(--ink);max-width:28em">Most families settle on a layout before they have seen a second one. We wanted the talk with an architect to start from real options, not a blank page.</p></section>
+<section id="manual" class="rv"><h2>Using the map</h2><div class="steps"><div><h3>Describe your plot</h3><p>Width, length, unit, road side and setbacks.</p></div><div><h3>Shape the home</h3><p>Floors, rooms, stairs, climate and preferences.</p></div><div><h3>Compare designs</h3><p>Pick a design card, switch floors, hover rooms and columns.</p></div><div><h3>Keep your favourite</h3><p>Sign in here, then download the PNG or JSON from the map.</p></div></div></section>
+<section id="settings" class="rv"><h2>Settings</h2><div class="grid"><div class="card">Theme<select id="theme"><option value="">Midnight studio</option><option value="light">Drafting paper</option></select></div><div class="card">Motion<select id="motion"><option value="">Animated</option><option value="still">Reduced</option></select></div></div></section>
+<section id="about" class="rv"><h2>About</h2><p>Pyxelplot is a student-built generative house planner: a rule-based Python engine with a web interface.</p></section>
+<section id="more" class="rv"><h2>Good to know</h2><details><summary>Is a plan ready to build?</summary><p>No. Have an architect and a structural engineer review it first.</p></details><details><summary>How secure is sign-in?</summary><p>This is a demo on a static site. Accounts stay in this browser, passwords are stored as salted PBKDF2 hashes, and the one-time code is shown on screen instead of being sent. Use a password you use nowhere else.</p></details>
+<div class="cta" style="margin-top:60px"><h2>Your first plan is a minute away</h2><p>No sign-in needed to explore. Sign in only to save.</p><a class="btn pri" href="../map/">Open the map</a></div></section>
+<script>
+(()=>{const q=i=>document.getElementById(i),names=["Living","Kitchen","Bed","Master","Bath","Parking"],hue=["#a5c8ff","#ffd98a","#c9bfff","#f5b8ff","#8ff0e0","#d5d9e8"];
+const L=[[[0,0,58,36],[0,36,42,26],[62,44,38,28],[0,62,58,38],[62,72,38,28],[62,0,38,44]],[[0,0,60,44],[60,44,40,26],[0,44,40,28],[40,70,60,30],[0,72,40,28],[60,0,40,44]],[[40,0,60,34],[0,40,46,30],[54,34,46,36],[0,70,62,30],[62,70,38,30],[0,0,40,40]]];
+const rooms=names.map((n,i)=>{const d=document.createElement("div");d.className="room";d.textContent=n;d.style.background=hue[i];d.style.animationDelay=i*.12+"s";q("plan").append(d);return d});
+const chips=(box,list,fn)=>list.forEach((t,i)=>{const b=document.createElement("button");b.className="chip"+(i?"":" on");b.textContent=t;b.onclick=()=>{[...q(box).children].forEach(c=>c.classList.toggle("on",c===b));fn(i)};q(box).append(b)});
+const show=n=>L[n].forEach((r,i)=>["left","top","width","height"].forEach((k,j)=>rooms[i].style[k]=r[j]+"%"));
+chips("layouts",["Layout A","Layout B","Layout C"],show);show(0);
+chips("walls",["Humid","Hot","Cold"],i=>q("plan").style.setProperty("--t",[4,7,9][i]+"px"));q("plan").style.setProperty("--t","4px");
+q("stage").onpointermove=e=>{const b=q("stage").getBoundingClientRect();q("plan").style.setProperty("--turn",(-40+((e.clientX-b.left)/b.width-.5)*50)+"deg")};
+document.querySelectorAll(".card").forEach(c=>c.onpointermove=e=>{const b=c.getBoundingClientRect();c.style.setProperty("--x",e.clientX-b.left+"px");c.style.setProperty("--y",e.clientY-b.top+"px")})})();
+</script>
+<dialog id="dlg"><h2 id="ttl">Sign in</h2><form id="f"><input id="em" type="email" placeholder="Email" required><input id="pw" type="password" placeholder="Password (8+ characters)" minlength="8" required><input id="otp" inputmode="numeric" placeholder="6-digit code" hidden><p id="msg" role="status"></p><button class="pri">Continue</button> <button type="button" id="sw">Create account</button> <button type="button" onclick="dlg.close()">Close</button></form></dialog>
+<script>
+const $=id=>document.getElementById(id),get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let up=false,code=null,pending=null,tries=0,until=0;
+const session=()=>{const s=get("px_session");return s&&s.exp>Date.now()?s:null};
+const paint=()=>$("who").textContent=session()?"Sign out":"Sign in";
+function reset(){code=null;$("otp").hidden=true;$("otp").value="";$("msg").textContent="";$("ttl").textContent=up?"Create account":"Sign in";$("sw").textContent=up?"I have an account":"Create account"}
+const open_=()=>{reset();dlg.showModal()};
+$("who").onclick=()=>{if(session()){localStorage.removeItem("px_session");paint()}else open_()};
+$("sw").onclick=()=>{up=!up;reset()};
+$("em").oninput=$("pw").oninput=()=>{if(code)reset()};
+async function hash(pw,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);
+return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:200000,hash:"SHA-256"},k,256))))}
+$("f").onsubmit=async e=>{e.preventDefault();const say=t=>$("msg").textContent=t,mail=$("em").value.trim().toLowerCase(),users=get("px_users")||{};
+if(Date.now()<until)return say("Too many attempts. Wait a minute.");
+const fail=t=>{if(++tries>=5){until=Date.now()+60000;tries=0}say(t)};
+if(!code){if(up){if(users[mail])return say("Account already exists.");const salt=crypto.randomUUID();pending={salt,hash:await hash($("pw").value,salt)}}
+else{const u=users[mail];if(!u||u.hash!==await hash($("pw").value,u.salt))return fail("Wrong email or password.")}
+code=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);$("otp").hidden=false;return say("Demo code (would be emailed): "+code)}
+if($("otp").value!==code)return fail("Wrong code.");
+if(up){users[mail]=pending;put("px_users",users)}
+put("px_session",{email:mail,exp:Date.now()+36e5});tries=0;up=false;dlg.close();paint()};
+for(const [id,cls] of [["theme","light"],["motion","still"]]){const s=$(id);s.value=get("px_"+id)||"";const a=()=>{document.documentElement.classList.toggle(cls,!!s.value);put("px_"+id,s.value)};s.onchange=a;a()}
+const io=new IntersectionObserver(es=>es.forEach(x=>x.isIntersecting&&x.target.classList.add("on")));document.querySelectorAll(".rv").forEach(s=>io.observe(s));
+paint();if(location.hash==="#signin")open_();
+</script></body></html>
