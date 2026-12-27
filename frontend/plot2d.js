@@ -133,6 +133,7 @@ function normalizeToMeters(data) {
       })) : null,
       polygon: Array.isArray(r.polygon) ? r.polygon.map(([px, py]) => [m(px), m(py)]) : null,
       label_point: Array.isArray(r.label_point) ? [m(r.label_point[0]), m(r.label_point[1])] : null,
+      walls: r.walls || null,
       doors: (r.doors || []).map((d) => ({
         wall: d.wall || "south",
         offset: m(d.offset),
@@ -521,6 +522,22 @@ function drawPlan() {
     }
   }
 
+  // Wall thickness: thick outer walls, thin inner walls
+  for (const r of floorRooms) {
+    if (!r.walls) continue;
+    const [x, y, w, h] = [sx(r.x), sy(r.y + r.height), r.width * scale, r.height * scale];
+    const thin = Math.min(...Object.values(r.walls));
+    for (const [side, t] of Object.entries(r.walls)) {
+      const outer = t > thin + 0.001 || t > (model.sourceUnit === "ft" ? 0.5 : 0.15);
+      const p = Math.max(1.5, (outer ? t : t / 2) * scale);
+      ctx.fillStyle = outer ? "#334155" : "#94a3b8";
+      if (side === "north") ctx.fillRect(x, y, w, p);
+      if (side === "south") ctx.fillRect(x, y + h - p, w, p);
+      if (side === "west") ctx.fillRect(x, y, p, h);
+      if (side === "east") ctx.fillRect(x + w - p, y, p, h);
+    }
+  }
+
   // Doors & swing arcs
   for (const r of floorRooms) {
     for (const d of r.doors) {
@@ -549,7 +566,7 @@ function drawPlan() {
         hx = sx(r.x + r.width); hy = sy(r.y + off); ex = hx; ey = sy(r.y + off + dw); ox = hx - rad; oy = hy;
         aStart = -Math.PI / 2; aEnd = -Math.PI; ccw = true;
       }
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4.4;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(4.4, scale * (model.sourceUnit === "ft" ? 1.0 : 0.3));
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
       if (d.width > (model.sourceUnit === "ft" ? 4.9 : 1.5)) {
         ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#b45309"; ctx.lineWidth = 2;
