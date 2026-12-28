@@ -1,20 +1,10 @@
 const FT_TO_M = 0.3048;
 
 const ROOM_COLORS = {
-  living_room: ["#dbeafe", "#1d4ed8"],
-  master_bedroom: ["#ede9fe", "#6d28d9"],
-  bedroom: ["#e0e7ff", "#4338ca"],
-  bathroom: ["#cffafe", "#0e7490"],
-  kitchen: ["#fef3c7", "#b45309"],
-  dining: ["#ffedd5", "#c2410c"],
-  garage: ["#e2e8f0", "#334155"],
-  balcony: ["#dcfce7", "#15803d"],
-  garden: ["#d9f99d", "#4d7c0f"],
-  study: ["#fae8ff", "#a21caf"],
-  staircase: ["#f1f5f9", "#475569"],
-  corridor: ["#f8fafc", "#64748b"],
-  dressing: ["#f3e8d8", "#92400e"],
-  store: ["#eee7dc", "#78716c"],
+  living_room: "#ffffff", master_bedroom: "#ffffff", bedroom: "#ffffff", bathroom: "#eef5f8",
+  kitchen: "#ffffff", dining: "#ffffff", garage: "#ececea", balcony: "#eef6ee",
+  garden: "#e4f1dc", study: "#ffffff", staircase: "#f4f4f2", corridor: "#fafaf9",
+  dressing: "#f7f7f5", store: "#f3f3f0",
 };
 
 const EXTERIOR_STAIR_COLORS = {
@@ -28,19 +18,6 @@ const STAIR_SHAPE_SHORT = {
   straight: "Straight",
   u_shape: "U-180°",
   l_shape: "L-90°",
-};
-
-const STAIR_SHAPE_LONG = {
-  straight: "Straight (0 bends)",
-  u_shape: "U-shaped / Dog-legged (180° bend)",
-  l_shape: "L-shaped (90° bend)",
-};
-
-const STAIR_ROLE_LABEL = {
-  main: "Floor-to-floor",
-  main_arrival: "Floor-to-floor arrival",
-  terrace: "Top floor to terrace",
-  main_and_terrace: "Floor-to-floor & terrace",
 };
 
 let currentModel = null;
@@ -308,32 +285,6 @@ function drawLabelPill(ctx, cx, cy, width, height) {
   ctx.restore();
 }
 
-function formatStairHeader(model) {
-  const hasStairData =
-    model.stairTerraceLoc !== null ||
-    model.rooms.some((r) => r.type === "staircase");
-  if (!hasStairData) return "";
-  const u = model.sourceUnit;
-  const mainTxt = model.totalFloors > 1 ? (model.stairMainLoc || "inside") : "n/a";
-  const parts = [`main=${mainTxt}`];
-  if (model.stairTerraceLoc) parts.push(`terrace=${model.stairTerraceLoc}`);
-  if (model.stairWidth != null) parts.push(`width=${fmtM(model.stairWidth)}${u}`);
-  if (model.stairShape) parts.push(`shape=${model.stairShape}`);
-  return `Stairs: ${parts.join(", ")}`;
-}
-
-function formatStairStepSpec(r, unit) {
-  if (r.risers == null || r.riser_m == null || r.tread_m == null) return "";
-  if (unit === "ft") {
-    const rIn = (Number(r.riser_m) / FT_TO_M) * 12;
-    const tIn = (Number(r.tread_m) / FT_TO_M) * 12;
-    return `${r.risers} risers (${rIn.toFixed(1)} in) · tread ${tIn.toFixed(1)} in`;
-  }
-  const rMm = Math.round(Number(r.riser_m) * 1000);
-  const tMm = Math.round(Number(r.tread_m) * 1000);
-  return `${r.risers} risers (${rMm} mm) · tread ${tMm} mm`;
-}
-
 function drawPlan() {
   if (!currentModel) return;
   const model = currentModel;
@@ -343,16 +294,15 @@ function drawPlan() {
   const pl = model.pl;
   const maxDim = Math.max(pw, pl, 1);
   const [minorStep, majorStep] = gridSteps(maxDim);
-  const stairHeader = formatStairHeader(model);
 
   const scale = Math.max(4, Math.min(64, Math.min(680 / pw, 620 / pl)));
   const drawW = pw * scale;
   const drawH = pl * scale;
-  const padLeft = 74;
-  const padRight = 56;
-  const padTop = stairHeader ? 90 : 76;
-  const padBottom = 88;
-  const cssW = Math.ceil(padLeft + drawW + padRight);
+  const padLeft = 54;
+  const padRight = 36;
+  const padTop = 76;
+  const padBottom = 68;
+  const cssW = Math.max(330, Math.ceil(padLeft + drawW + padRight));
   const cssH = Math.ceil(padTop + drawH + padBottom);
 
   const canvas = el("planCanvas");
@@ -368,30 +318,18 @@ function drawPlan() {
   const sx = (xM) => padLeft + xM * scale;
   const sy = (yM) => padTop + (pl - yM) * scale;
 
-  ctx.fillStyle = "#f8fafc";
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, cssW, cssH);
 
   // Title strip inside exported image
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "700 15px Inter, system-ui, sans-serif";
+  const facing = String(model.facing);
+  ctx.fillStyle = "#18181b";
+  ctx.font = "700 15px Instrument Sans, system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(
-    `Floor ${currentFloor} Top View — Plot ${fmtM(pw)} × ${fmtM(pl)} ${u} (Grid in ${u})`,
-    padLeft,
-    26
-  );
-  ctx.fillStyle = "#475569";
-  ctx.font = "500 11px Inter, system-ui, sans-serif";
-  ctx.fillText(
-    `Facing: ${model.facing} | Terrain: ${model.terrain}${model.terrain === "sloped" ? ` (${fmtM(model.slope, 1)}°)` : ""} | Climate: ${model.weather}`,
-    padLeft,
-    43
-  );
-  if (stairHeader) {
-    ctx.fillStyle = "#334155";
-    ctx.font = "500 10.5px Inter, system-ui, sans-serif";
-    ctx.fillText(stairHeader, padLeft, 58);
-  }
+  ctx.fillText(`${currentFloor === 1 ? "Ground floor" : `Floor ${currentFloor}`}, plot ${fmtM(pw)} × ${fmtM(pl)} ${u}`, padLeft, 30, cssW - padLeft - 58);
+  ctx.fillStyle = "#666670";
+  ctx.font = "500 11px Instrument Sans, system-ui, sans-serif";
+  ctx.fillText(`Faces ${facing}. Concept plan only.`, padLeft, 48, cssW - padLeft - 58);
 
   // Diagonal hatch pattern for setback zone
   const patCanvas = document.createElement("canvas");
@@ -416,16 +354,14 @@ function drawPlan() {
     ctx.lineWidth = isMajor ? 1.0 : 0.5;
     ctx.beginPath(); ctx.moveTo(xx, padTop); ctx.lineTo(xx, padTop + drawH); ctx.stroke();
     if (isMajor) {
-      ctx.fillStyle = "#334155"; ctx.font = "600 10.5px Inter, sans-serif"; ctx.textAlign = "center";
+      ctx.fillStyle = "#334155"; ctx.font = "600 10.5px Instrument Sans, sans-serif"; ctx.textAlign = "center";
       ctx.fillText(`${fmtM(x, 1)}${u}`, xx, padTop + drawH + 16);
-      ctx.fillStyle = "#64748b"; ctx.font = "500 9.5px Inter, sans-serif";
-      ctx.fillText(`${fmtM(x, 1)}${u}`, xx, padTop - 11);
       ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(xx, padTop + drawH); ctx.lineTo(xx, padTop + drawH + 5); ctx.stroke();
     }
   }
   if (Math.abs(pw / majorStep - Math.round(pw / majorStep)) >= 1e-4) {
-    ctx.fillStyle = "#0f172a"; ctx.font = "700 9.5px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "#0f172a"; ctx.font = "700 9.5px Instrument Sans, sans-serif"; ctx.textAlign = "center";
     ctx.fillText(`${fmtM(pw)}${u}`, sx(pw), padTop + drawH + 30);
   }
 
@@ -436,14 +372,14 @@ function drawPlan() {
     ctx.lineWidth = isMajor ? 1.0 : 0.5;
     ctx.beginPath(); ctx.moveTo(padLeft, yy); ctx.lineTo(padLeft + drawW, yy); ctx.stroke();
     if (isMajor) {
-      ctx.fillStyle = "#334155"; ctx.font = "600 10.5px Inter, sans-serif"; ctx.textAlign = "right";
+      ctx.fillStyle = "#334155"; ctx.font = "600 10.5px Instrument Sans, sans-serif"; ctx.textAlign = "right";
       ctx.fillText(`${fmtM(y, 1)}${u}`, padLeft - 9, yy);
       ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(padLeft - 5, yy); ctx.lineTo(padLeft, yy); ctx.stroke();
     }
   }
   if (Math.abs(pl / majorStep - Math.round(pl / majorStep)) >= 1e-4) {
-    ctx.fillStyle = "#0f172a"; ctx.font = "700 9.5px Inter, sans-serif"; ctx.textAlign = "right";
+    ctx.fillStyle = "#0f172a"; ctx.font = "700 9.5px Instrument Sans, sans-serif"; ctx.textAlign = "right";
     ctx.fillText(`${fmtM(pl)}${u}`, padLeft - 9, sy(pl) - 10);
   }
 
@@ -458,9 +394,8 @@ function drawPlan() {
   for (const r of floorRooms) {
     const isStair = r.type === "staircase";
     const isExtStair = isStair && r.is_exterior;
-    const [baseFill, baseStroke] = ROOM_COLORS[r.type] || ["#f1f5f9", "#334155"];
+    const baseFill = ROOM_COLORS[r.type] || "#ffffff";
     const fill = isExtStair ? EXTERIOR_STAIR_COLORS.fill : baseFill;
-    const stroke = isExtStair ? EXTERIOR_STAIR_COLORS.accent : baseStroke;
     const rx = sx(r.x);
     const ry = sy(r.y + r.height);
     const rw = r.width * scale;
@@ -513,14 +448,22 @@ function drawPlan() {
     }
     ctx.restore();
 
-    if (!isStair && !hasPoly && rw > 10 && rh > 10) {
-      ctx.strokeStyle = stroke;
-      ctx.globalAlpha = 0.5;
-      ctx.lineWidth = 0.9;
-      ctx.strokeRect(rx + 2, ry + 2, rw - 4, rh - 4);
-      ctx.globalAlpha = 1;
-    }
   }
+
+  // Walls go under the doors, windows and labels so they never hide them
+  ctx.save();
+  ctx.strokeStyle = "#27272a";
+  ctx.lineCap = "square";
+  model.walls.filter((w) => w.floor === currentFloor).forEach((w) => {
+    ctx.lineWidth = w.t * scale;
+    ctx.beginPath();
+    ctx.moveTo(sx(w.x1), sy(w.y1));
+    ctx.lineTo(sx(w.x2), sy(w.y2));
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  const gap = Math.max(4.4, ...model.walls.filter((w) => w.floor === currentFloor).map((w) => w.t * scale + 1));
 
   // Doors & swing arcs
   for (const r of floorRooms) {
@@ -550,15 +493,15 @@ function drawPlan() {
         hx = sx(r.x + r.width); hy = sy(r.y + off); ex = hx; ey = sy(r.y + off + dw); ox = hx - rad; oy = hy;
         aStart = -Math.PI / 2; aEnd = -Math.PI; ccw = true;
       }
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4.4;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = gap; ctx.lineCap = "butt";
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
       if (d.width > (model.sourceUnit === "ft" ? 4.9 : 1.5)) {
-        ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#b45309"; ctx.lineWidth = 2;
+        ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#52525b"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
         ctx.restore();
         continue;
       }
-      ctx.strokeStyle = "#b45309"; ctx.lineWidth = 1.9;
+      ctx.strokeStyle = "#52525b"; ctx.lineWidth = 1.9;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ox, oy); ctx.stroke();
       ctx.save(); ctx.setLineDash([3, 2]); ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.arc(hx, hy, rad, aStart, aEnd, ccw); ctx.stroke();
@@ -571,7 +514,7 @@ function drawPlan() {
     for (const w of r.windows) {
       const off = Math.max(0, w.offset);
       const ww = Math.max(0.2, w.width);
-      ctx.fillStyle = "#38bdf8"; ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 1;
+      ctx.fillStyle = "#dbeafe"; ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 1;
       if (w.x1 != null && w.y1 != null && w.x2 != null && w.y2 != null) {
         if (Math.abs(w.y1 - w.y2) < 1e-4) {
           const wy = sy(w.y1);
@@ -606,8 +549,7 @@ function drawPlan() {
   for (const r of floorRooms) {
     const isStair = r.type === "staircase";
     const isExtStair = isStair && r.is_exterior;
-    const [, baseStroke] = ROOM_COLORS[r.type] || ["#f1f5f9", "#334155"];
-    const stroke = isExtStair ? EXTERIOR_STAIR_COLORS.accent : baseStroke;
+    const stroke = "#52525b";
     const bigR = (Array.isArray(r.rects) && r.rects.length)
       ? r.rects.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a), r.rects[0])
       : r;
@@ -618,76 +560,55 @@ function drawPlan() {
     const cx = r.label_point ? sx(r.label_point[0]) : (rx + rw / 2);
     const cy = r.label_point ? sy(r.label_point[1]) : (ry + rh / 2);
 
-    const pinX = sx(bigR.x), pinY = sy(bigR.y);
-    ctx.fillStyle = "#0f172a";
-    ctx.beginPath(); ctx.arc(pinX, pinY, 2.7, 0, Math.PI * 2); ctx.fill();
-    if (rw >= 72 && rh >= 42) {
-      ctx.fillStyle = "#334155"; ctx.font = "500 8.5px ui-monospace, monospace";
-      ctx.textAlign = "left"; ctx.textBaseline = "bottom";
-      ctx.fillText(`(${fmtM(r.x)},${fmtM(r.y)})`, pinX + 4, pinY - 3);
-    }
-
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const shortShape = r.stair_shape ? (STAIR_SHAPE_SHORT[r.stair_shape] || r.stair_shape) : "";
 
     if (rw >= 62 && rh >= 58) {
-      if (isStair) {
+      if (isStair || r.type === "corridor") { // keeps the text readable where a wall crosses it
         drawLabelPill(ctx, cx, cy, Math.min(rw - 8, Math.max(70, rw * 0.82)), 44);
       }
-      ctx.fillStyle = "#0f172a"; ctx.font = `700 ${Math.max(9, Math.min(12, rw / 10))}px Inter, sans-serif`;
+      ctx.fillStyle = "#0f172a"; ctx.font = `700 ${Math.max(9, Math.min(12, rw / 10))}px Instrument Sans, sans-serif`;
       ctx.fillText(r.label, cx, cy - 11);
-      ctx.fillStyle = stroke; ctx.font = "600 9.5px Inter, sans-serif";
+      ctx.fillStyle = stroke; ctx.font = "600 9.5px Instrument Sans, sans-serif";
       const midText = isStair && shortShape
         ? `${shortShape}${r.risers != null ? ` · ${r.risers}R` : ""}`
         : `${fmtM(r.width)}×${fmtM(r.height)} ${u}`;
       ctx.fillText(midText, cx, cy + 3);
-      ctx.fillStyle = "#334155"; ctx.font = "500 9px Inter, sans-serif";
+      ctx.fillStyle = "#334155"; ctx.font = "500 9px Instrument Sans, sans-serif";
       ctx.fillText(isStair ? `${fmtM(r.width)}×${fmtM(r.height)} ${u}` : `${fmtM(r.area, 1)} ${u}²`, cx, cy + 16);
     } else if (isStair && rw >= 34 && rh >= 85) {
       // Narrow tall exterior/interior staircase flight (e.g., ~4 ft wide straight run)
       drawLabelPill(ctx, cx, cy, Math.min(rw - 4, 48), 52);
-      ctx.fillStyle = "#0f172a"; ctx.font = "700 8.5px Inter, sans-serif";
-      ctx.fillText(r.id, cx, cy - 17);
-      ctx.fillStyle = stroke; ctx.font = "700 8px Inter, sans-serif";
+      ctx.fillStyle = "#0f172a"; ctx.font = "700 8.5px Instrument Sans, sans-serif";
+      ctx.fillText("Stairs", cx, cy - 17);
+      ctx.fillStyle = stroke; ctx.font = "700 8px Instrument Sans, sans-serif";
       ctx.fillText(r.is_exterior ? "Out" : "In", cx, cy - 6);
       if (shortShape) {
-        ctx.fillStyle = "#334155"; ctx.font = "600 7.5px Inter, sans-serif";
+        ctx.fillStyle = "#334155"; ctx.font = "600 7.5px Instrument Sans, sans-serif";
         ctx.fillText(shortShape, cx, cy + 5);
       }
       if (r.risers != null) {
-        ctx.fillStyle = "#334155"; ctx.font = "600 7.5px Inter, sans-serif";
+        ctx.fillStyle = "#334155"; ctx.font = "600 7.5px Instrument Sans, sans-serif";
         ctx.fillText(`${r.risers}R`, cx, cy + 16);
       }
     } else if (rw >= 40 && rh >= 32) {
       if (isStair) {
         drawLabelPill(ctx, cx, cy, Math.min(rw - 4, 48), 26);
       }
-      ctx.fillStyle = "#0f172a"; ctx.font = "700 8.5px Inter, sans-serif";
-      ctx.fillText(isStair || r.type === "corridor" ? r.id : r.label, cx, cy - 4, rw - 6);
-      ctx.fillStyle = stroke; ctx.font = "600 8px Inter, sans-serif";
+      ctx.fillStyle = "#0f172a"; ctx.font = "700 8.5px Instrument Sans, sans-serif";
+      ctx.fillText(isStair ? "Stairs" : r.label, cx, cy - 4, rw - 6);
+      ctx.fillStyle = stroke; ctx.font = "600 8px Instrument Sans, sans-serif";
       ctx.fillText(`${fmtM(r.width)}×${fmtM(r.height)}${u}`, cx, cy + 7);
     } else {
       if (isStair) {
         drawLabelPill(ctx, cx, cy, Math.min(rw - 2, 26), 13);
       }
-      ctx.fillStyle = "#0f172a"; ctx.font = "700 7.5px Inter, sans-serif";
-      ctx.fillText(isStair || r.type === "corridor" ? r.id : r.label, cx, cy, Math.max(rw - 4, 20));
+      ctx.fillStyle = "#0f172a"; ctx.font = "700 7.5px Instrument Sans, sans-serif";
+      ctx.fillText(isStair ? "Stairs" : r.label, cx, cy, Math.max(rw - 4, 20));
     }
   }
 
   // Structural pillars (grounded from Floor 1)
-  ctx.save();
-  ctx.strokeStyle = "rgba(51, 65, 85, 0.75)";
-  ctx.lineCap = "square";
-  model.walls.filter((w) => w.floor === currentFloor).forEach((w) => {
-    ctx.lineWidth = w.t * scale;
-    ctx.beginPath();
-    ctx.moveTo(sx(w.x1), sy(w.y1));
-    ctx.lineTo(sx(w.x2), sy(w.y2));
-    ctx.stroke();
-  });
-  ctx.restore();
-
   const floorPillars = model.pillars.filter((p) => p.floors.includes(currentFloor));
   for (const p of floorPillars) {
     const px = sx(p.x), py = sy(p.y);
@@ -719,30 +640,15 @@ function drawPlan() {
     }
   }
 
-  // Origin marker (0, 0)
-  ctx.fillStyle = "#dc2626";
-  ctx.beginPath(); ctx.arc(sx(0), sy(0), 4.5, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#b91c1c"; ctx.font = "700 9.5px Inter, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "top";
-  ctx.fillText("(0,0)", sx(0) - 9, sy(0) + 12);
-
-  // Axis titles
-  ctx.fillStyle = "#0f172a"; ctx.font = "700 11.5px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(`X Coordinate (${u}) — East →`, padLeft + drawW / 2, padTop + drawH + 49);
-  ctx.save();
-  ctx.translate(18, padTop + drawH / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillText(`Y Coordinate (${u}) — North →`, 0, 0);
-  ctx.restore();
-
   // Scale bar
   const sbM = maxDim <= 20 ? 2 : maxDim <= 50 ? 5 : 10;
   const sbPx = sbM * scale;
-  const sbY = padTop + drawH + 68;
+  const sbY = padTop + drawH + 48;
   ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(padLeft, sbY); ctx.lineTo(padLeft + sbPx, sbY); ctx.stroke();
   ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.moveTo(padLeft, sbY - 5); ctx.lineTo(padLeft, sbY + 5); ctx.moveTo(padLeft + sbPx, sbY - 5); ctx.lineTo(padLeft + sbPx, sbY + 5); ctx.stroke();
-  ctx.fillStyle = "#0f172a"; ctx.font = "600 10.5px Inter, sans-serif"; ctx.textAlign = "left";
+  ctx.fillStyle = "#0f172a"; ctx.font = "600 10.5px Instrument Sans, sans-serif"; ctx.textAlign = "left";
   ctx.fillText(`${sbM} ${u}`, padLeft + sbPx + 8, sbY);
 
   // North arrow
@@ -753,98 +659,42 @@ function drawPlan() {
   ctx.beginPath(); ctx.moveTo(nx, ny - 13); ctx.lineTo(nx - 5, ny + 5); ctx.lineTo(nx, ny + 1); ctx.closePath(); ctx.fill();
   ctx.fillStyle = "#94a3b8";
   ctx.beginPath(); ctx.moveTo(nx, ny - 13); ctx.lineTo(nx + 5, ny + 5); ctx.lineTo(nx, ny + 1); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = "#0f172a"; ctx.font = "800 9px Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillText("N", nx, ny - 23);
+  ctx.fillStyle = "#0f172a"; ctx.font = "800 9px Instrument Sans, sans-serif"; ctx.textAlign = "center"; ctx.fillText("N", nx, ny - 23);
 
   lastRender = { cssW, cssH, padLeft, padTop, scale, pw, pl, floorRooms, floorPillars };
+  applyZoom();
 }
 
-function updateSchedule() {
-  const rooms = currentModel.rooms.filter((r) => r.floor === currentFloor);
-  el("scheduleBody").innerHTML = rooms
-    .map((r) => {
-      let extra = esc(r.id);
-      if (r.type === "staircase" && r.stair_shape) {
-        const parts = [r.id, r.is_exterior ? "Out" : "In", STAIR_SHAPE_SHORT[r.stair_shape] || r.stair_shape];
-        if (r.risers != null) parts.push(`${r.risers}R`);
-        extra = esc(parts.join(" · "));
-      }
-      return `<tr>
-        <td><strong>${esc(r.label)}</strong><div class="mono" style="color:#64748b;font-size:0.7rem">${extra}</div></td>
-        <td class="mono">(${fmtM(r.x)}, ${fmtM(r.y)})</td>
-        <td class="mono">${fmtM(r.width)}×${fmtM(r.height)}</td>
-        <td class="mono">${fmtM(r.area, 1)}</td>
-      </tr>`;
-    })
+let zoom = 0; // 0 means "fit the window"
+let shownZoom = 1;
+
+function applyZoom() {
+  if (!lastRender) return;
+  const stage = el("canvasStage");
+  const fit = Math.min((stage.clientWidth - 32) / lastRender.cssW, (stage.clientHeight - 32) / lastRender.cssH, 1.5);
+  shownZoom = zoom || Math.max(fit, 0.3);
+  const canvas = el("planCanvas");
+  canvas.style.width = `${lastRender.cssW * shownZoom}px`;
+  canvas.style.height = `${lastRender.cssH * shownZoom}px`;
+}
+
+function renderFloorPills() {
+  el("floorPills").innerHTML = currentModel.floors
+    .map((f) => `<button type="button" role="tab" data-floor="${Number(f)}" aria-selected="${f === currentFloor}" class="${f === currentFloor ? "active" : ""}">${f === 1 ? "Ground" : `Floor ${Number(f)}`}</button>`)
     .join("");
 }
 
-function renderInspector(hit, pHit = null) {
-  const u = currentModel.sourceUnit;
-  if (pHit) {
-    const span = pHit.floors.length > 1 ? `Floor 1 → ${Math.max(...pHit.floors)}` : `Floor ${pHit.floors[0]}`;
-    const gndNote = pHit.inside_ground_room ? `<br>Ground floor room: <span class="mono">${esc(pHit.inside_ground_room)}</span>` : "";
-    el("inspectorBox").innerHTML =
-      `<strong>Pillar ${esc(pHit.id)}</strong> (<span class="mono">${esc(pHit.kind)}</span>)<br>` +
-      `Position: <span class="mono">(${fmtM(pHit.x)}, ${fmtM(pHit.y)}) ${u}</span><br>` +
-      `Size: <span class="mono">${fmtM(pHit.width || pHit.size)} × ${fmtM(pHit.height || pHit.size)} ${u}</span> · ${span} (grounded)${gndNote}<br>` +
-      `Role: ${esc(pHit.reason)}`;
-    return;
-  }
-  if (!hit) {
-    el("inspectorBox").textContent = "Setback / open plot margin. Hover over any room or pillar to inspect details.";
-    return;
-  }
-  let html =
-    `<strong>${esc(hit.label)}</strong> (<span class="mono">${esc(hit.id)}</span>)<br>` +
-    `Type: <span class="mono">${esc(hit.type)}</span> · Floor ${hit.floor}<br>` +
-    `Origin (SW): <span class="mono">(${fmtM(hit.x)}, ${fmtM(hit.y)}) ${u}</span><br>` +
-    `NE Corner: <span class="mono">(${fmtM(hit.x + hit.width)}, ${fmtM(hit.y + hit.height)}) ${u}</span><br>` +
-    `Size: <span class="mono">${fmtM(hit.width)} × ${fmtM(hit.height)} ${u}</span> (${fmtM(hit.area, 2)} ${u}²)<br>` +
-    `Doors: ${hit.doors.length} · Windows: ${hit.windows.length}`;
+const HINT = "Point at or tap a room to see its size.";
 
-  if (hit.type === "staircase" && hit.stair_shape) {
-    const locTxt = hit.is_exterior
-      ? (hit.in_setback ? "Outside (in setback)" : "Outside (attached bay)")
-      : "Inside";
-    const roleTxt = STAIR_ROLE_LABEL[hit.stair_role] || hit.stair_role || "—";
-    const shapeTxt = STAIR_SHAPE_LONG[hit.stair_shape] || hit.stair_shape;
-    const stepSpec = formatStairStepSpec(hit, u);
-
-    html += `<br><hr style="border:none;border-top:1px solid #e2e8f0;margin:6px 0;">`;
-    html += `Placement: <strong>${esc(locTxt)}</strong><br>`;
-    html += `Role: ${esc(roleTxt)}${hit.stair_leg != null ? ` (Leg ${esc(hit.stair_leg)})` : ""}<br>`;
-    html += `Shape: ${esc(shapeTxt)}<br>`;
-    if (hit.stair_width != null) {
-      html += `Flight width: <span class="mono">${fmtM(hit.stair_width)} ${u}</span><br>`;
-    }
-    if (stepSpec) {
-      html += `Steps: <span class="mono">${esc(stepSpec)}</span>`;
-    }
-    if (hit.stair_fits === false) {
-      html += `<br><span style="color:#b91c1c;font-weight:600;">Exceeds available stair bay dimensions</span>`;
-    }
-  }
-  el("inspectorBox").innerHTML = html;
-}
-
-function loadModel(data, label) {
+function loadModel(data) {
   currentModel = normalizeToMeters(data);
   hoveredRoomId = null;
   hoveredPillarId = null;
   if (!currentModel.floors.includes(currentFloor)) currentFloor = currentModel.floors[0];
-  el("floorSelect").innerHTML = currentModel.floors
-    .map((f) => `<option value="${f}" ${f === currentFloor ? "selected" : ""}>Floor ${f}</option>`)
-    .join("");
-  const trCount = currentModel.pillars.filter((p) => p.kind === "transfer").length;
-  const pInfo = currentModel.pillars.length ? ` · ${currentModel.pillars.length} pillar(s)${trCount ? ` (${trCount} transfer)` : ""}` : "";
-  el("metaSummary").textContent = `Plot: ${fmtM(currentModel.pw)} × ${fmtM(currentModel.pl)} ${currentModel.sourceUnit} (${fmtM(currentModel.pw * currentModel.pl, 1)} ${currentModel.sourceUnit}²) · ${currentModel.rooms.length} room(s) · ${currentModel.floors.length} floor(s)${pInfo}`;
-  document.querySelectorAll(".unit-label").forEach((span) => {
-    span.textContent = currentModel.sourceUnit;
-  });
-  el("inspectorBox").textContent = "Move cursor over any room or pillar on the grid to inspect coordinates, dimensions, doors, windows, staircase bends, and columns.";
-  updateSchedule();
+  el("metaSummary").textContent = `Plot ${fmtM(currentModel.pw)} × ${fmtM(currentModel.pl)} ${currentModel.sourceUnit}`;
+  renderFloorPills();
   drawPlan();
-  setStatus(`Loaded ${label} (coordinates in ${currentModel.sourceUnit}).`, "ok");
+  setStatus(HINT);
 }
 
 const STORE = "pyxelplot:design:v5";
@@ -854,57 +704,48 @@ if (new URLSearchParams(location.search).has("embed")) document.body.classList.a
 function applyTheme(theme) {
   const mode = theme === "dark" ? "dark" : "light";
   document.documentElement.dataset.theme = mode;
-  const btn = el("themeToggleBtn");
-  if (btn) btn.textContent = mode === "dark" ? "Light mode" : "Dark mode";
-  try { localStorage.setItem(THEME_KEY, mode); } catch {}
+  el("themeToggleBtn").textContent = mode === "dark" ? "Light mode" : "Dark mode";
 }
 window.applyTheme = applyTheme;
-try { applyTheme(localStorage.getItem(THEME_KEY) || "light"); } catch {}
-el("themeToggleBtn")?.addEventListener("click", () => {
+applyTheme(document.documentElement.dataset.theme);
+el("themeToggleBtn").addEventListener("click", () => {
   applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  try { localStorage.setItem(THEME_KEY, document.documentElement.dataset.theme); } catch {}
 });
 
 window.addEventListener("storage", (e) => {
   if (e.key === STORE) fetchOutputJson();
-  if (e.key === THEME_KEY) applyTheme(e.newValue || "light");
+  if (e.key === THEME_KEY && e.newValue) applyTheme(e.newValue);
 });
 
 async function fetchOutputJson() {
   try {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE)); } catch {}
-    if (saved) return loadModel(saved, "your latest design");
+    if (saved) return loadModel(saved);
     const res = await fetch(`./output.json?t=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    loadModel(data, "the sample design");
+    loadModel(await res.json());
   } catch (err) {
-    setStatus(`Could not load ./output.json: ${err.message}`, "err");
+    setStatus(`Could not load the plan. Reload the page to try again. (${err.message})`, "err");
   }
 }
 
-el("floorSelect").addEventListener("change", (e) => {
-  currentFloor = Number(e.target.value);
+el("floorPills").addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (!button) return;
+  currentFloor = Number(button.dataset.floor);
   hoveredRoomId = null;
   hoveredPillarId = null;
-  updateSchedule();
+  renderFloorPills();
   drawPlan();
+  setStatus(HINT);
 });
 
-el("reloadBtn").addEventListener("click", fetchOutputJson);
-
-el("jsonUpload").addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const parsed = JSON.parse(await file.text());
-    loadModel(parsed, file.name);
-  } catch (err) {
-    setStatus(`Invalid JSON: ${err.message}`, "err");
-  } finally {
-    e.target.value = "";
-  }
-});
+el("zoomInBtn").addEventListener("click", () => { zoom = Math.min(3, shownZoom * 1.25); applyZoom(); });
+el("zoomOutBtn").addEventListener("click", () => { zoom = Math.max(0.3, shownZoom / 1.25); applyZoom(); });
+el("zoomFitBtn").addEventListener("click", () => { zoom = 0; applyZoom(); });
+new ResizeObserver(applyZoom).observe(el("canvasStage"));
 
 el("downloadPngBtn").addEventListener("click", () => {
   if (!currentModel) return;
@@ -916,29 +757,19 @@ el("downloadPngBtn").addEventListener("click", () => {
     a.download = `pyxelplot_floor_${currentFloor}_2d.png`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatus(`Downloaded pyxelplot_floor_${currentFloor}_2d.png`, "ok");
+    setStatus(`Downloaded pyxelplot_floor_${currentFloor}_2d.png`);
   }, "image/png");
 });
 
-el("planCanvas").addEventListener("mousemove", (e) => {
+function inspect(e) {
   if (!lastRender) return;
   const rect = e.target.getBoundingClientRect();
   const cx = (e.clientX - rect.left) * (lastRender.cssW / rect.width);
   const cy = (e.clientY - rect.top) * (lastRender.cssH / rect.height);
   const xM = (cx - lastRender.padLeft) / lastRender.scale;
   const yM = lastRender.pl - (cy - lastRender.padTop) / lastRender.scale;
+  const u = currentModel.sourceUnit;
 
-  if (xM < 0 || xM > lastRender.pw || yM < 0 || yM > lastRender.pl) {
-    el("cursorCoords").textContent = "Cursor: outside plot";
-    if (hoveredRoomId !== null || hoveredPillarId !== null) {
-      hoveredRoomId = null;
-      hoveredPillarId = null;
-      drawPlan();
-    }
-    return;
-  }
-
-  el("cursorCoords").textContent = `Cursor: (${xM.toFixed(2)}, ${yM.toFixed(2)}) ${currentModel.sourceUnit}`;
   const pHit = (lastRender.floorPillars || []).find((p) => {
     const tolX = Math.max((p.width || p.size) * 0.75, 10 / lastRender.scale);
     const tolY = Math.max((p.height || p.size) * 0.75, 10 / lastRender.scale);
@@ -950,21 +781,24 @@ el("planCanvas").addEventListener("mousemove", (e) => {
   });
   const newPId = pHit ? pHit.id : null;
   const newRId = hit ? hit.id : null;
-  if (newPId !== hoveredPillarId || newRId !== hoveredRoomId) {
-    hoveredPillarId = newPId;
-    hoveredRoomId = newRId;
-    drawPlan();
-    renderInspector(hit, pHit);
-  }
-});
+  if (newPId === hoveredPillarId && newRId === hoveredRoomId) return;
+  hoveredPillarId = newPId;
+  hoveredRoomId = newRId;
+  drawPlan();
+  if (pHit) setStatus(`Pillar ${pHit.id}: ${fmtM(pHit.width || pHit.size)} × ${fmtM(pHit.height || pHit.size)} ${u}. ${pHit.reason}`);
+  else if (hit) setStatus(`${hit.label}: ${fmtM(hit.width)} × ${fmtM(hit.height)} ${u}, ${fmtM(hit.area, 1)} ${u}². Doors: ${hit.doors.length}, windows: ${hit.windows.length}.`);
+  else setStatus(HINT);
+}
+
+el("planCanvas").addEventListener("mousemove", inspect);
+el("planCanvas").addEventListener("click", inspect);
 
 el("planCanvas").addEventListener("mouseleave", () => {
-  el("cursorCoords").textContent = "Cursor: (—, —)";
-  if (hoveredRoomId !== null || hoveredPillarId !== null) {
-    hoveredRoomId = null;
-    hoveredPillarId = null;
-    drawPlan();
-  }
+  if (hoveredRoomId === null && hoveredPillarId === null) return;
+  hoveredRoomId = null;
+  hoveredPillarId = null;
+  drawPlan();
+  setStatus(HINT);
 });
 
 fetchOutputJson();

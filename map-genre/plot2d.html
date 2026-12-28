@@ -4,83 +4,37 @@
   <script src="./guard.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pyxelplot — 2D Top-View Grid Plot</title>
-  <link rel="icon" type="image/png" href="./logo.png?v=6" />
-  <link rel="stylesheet" href="./plot2d.css?v=6" />
+  <title>Pyxelplot floor plan</title>
+  <script>try{var t=localStorage.getItem("pyxelplot:theme")}catch(e){}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");</script>
+  <link rel="icon" type="image/png" href="./logo.png?v=7" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./plot2d.css?v=7" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark">2D</div>
-      <div>
-        <h1>Pyxelplot — Top-View Grid Plot</h1>
-        <p class="subtitle">Coordinate grid &amp; room dimensions in your chosen unit (<span class="unit-label">m</span>)</p>
-      </div>
-    </div>
-    <div class="actions">
-      <a href="./index.html" class="btn btn-ghost">Back to inputs</a>
-      <label class="inline-ctrl">
-        Floor:
-        <select id="floorSelect"></select>
-      </label>
-      <button type="button" id="themeToggleBtn" class="btn btn-ghost" title="Toggle dark or light theme">Dark mode</button>
-      <button type="button" id="reloadBtn" class="btn btn-ghost">Reload design</button>
-      <label class="btn btn-ghost file-btn">
-        Upload .json
-        <input type="file" id="jsonUpload" accept=".json,application/json" hidden />
-      </label>
-      <button type="button" id="downloadPngBtn" class="btn btn-primary">Download PNG</button>
-    </div>
+    <a class="btn" href="./index.html">Back to planner</a>
+    <span id="metaSummary">Loading…</span>
+    <button type="button" id="themeToggleBtn" class="btn">Dark mode</button>
   </header>
 
-  <main class="workspace">
-    <section class="canvas-card">
-      <div class="meta-bar">
-        <span id="metaSummary">Loading ./output.json...</span>
-        <span id="cursorCoords" class="coord-pill">Cursor: (—, —)</span>
-      </div>
-      <div class="canvas-scroll">
-        <canvas id="planCanvas" width="900" height="700"></canvas>
-      </div>
-      <p id="statusMsg" class="status-msg"></p>
-    </section>
+  <div class="toolbar">
+    <div id="floorPills" class="pills" role="tablist" aria-label="Floor"></div>
+    <button type="button" id="downloadPngBtn" class="btn btn-primary">Download PNG</button>
+  </div>
 
-    <aside class="side-card">
-      <h2>Symbol Legend</h2>
-      <ul class="legend">
-        <li><span class="swatch dashed"></span> Plot boundary (setback hatched)</li>
-        <li><span class="swatch door"></span> Door opening &amp; swing arc</li>
-        <li><span class="swatch window"></span> Exterior window</li>
-        <li><span class="swatch" style="background:#f1f5f9;border:1.5px solid #1e293b;"></span> Inside staircase (steps &amp; UP arrow)</li>
-        <li><span class="swatch" style="background:#e0f2fe;border:1.5px dashed #334155;"></span> Outside staircase (setback / bay)</li>
-        <li><span class="swatch origin"></span> Origin corner (0, 0) <span class="unit-label">m</span></li>
-        <li><span class="swatch pin"></span> Room SW corner (x, y) <span class="unit-label">m</span></li>
-        <li><span class="swatch pillar"></span> Frame / corner pillar</li>
-        <li><span class="swatch transfer-pillar"></span> Transfer pillar (from Floor 1)</li>
-      </ul>
-
-      <h2>Hovered Room / Pillar</h2>
-      <div id="inspectorBox" class="inspector">
-        Move cursor over any room or pillar on the grid to inspect coordinates, dimensions, doors, windows, staircase bends, and columns.
-      </div>
-
-      <h2>Floor Room Schedule (<span class="unit-label">m</span>)</h2>
-      <div class="mini-table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Room</th>
-              <th>(x, y) <span class="unit-label">m</span></th>
-              <th>W×H <span class="unit-label">m</span></th>
-              <th><span class="unit-label">m</span>²</th>
-            </tr>
-          </thead>
-          <tbody id="scheduleBody"></tbody>
-        </table>
-      </div>
-    </aside>
+  <main class="stage" id="canvasStage">
+    <canvas id="planCanvas" width="900" height="700"></canvas>
   </main>
 
-  <script src="./plot2d.js?v=6"></script>
+  <div class="footbar">
+    <p id="statusMsg" class="status-msg" role="status">Point at or tap a room to see its size.</p>
+    <div class="zoom">
+      <button type="button" id="zoomOutBtn" class="btn" aria-label="Zoom out">−</button>
+      <button type="button" id="zoomFitBtn" class="btn">Fit</button>
+      <button type="button" id="zoomInBtn" class="btn" aria-label="Zoom in">+</button>
+    </div>
+  </div>
+
+  <script src="./plot2d.js?v=7"></script>
 </body>
 </html>
