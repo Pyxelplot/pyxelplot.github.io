@@ -11,9 +11,28 @@ if ENV.exists():
         if sep and value.strip() and not key.startswith("#"):
             os.environ.setdefault(key.strip(), value.strip())
 
-DB = sqlite3.connect(Path(__file__).with_name("users.db"), check_same_thread=False)
-DB.executescript("""CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY,name TEXT,salt BLOB,pw BLOB);
-CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,email TEXT,expires REAL);""")
+# DATABASE_URL (hosted Postgres) keeps accounts across restarts; without it, a local SQLite file is used.
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+
+
+def _run(sql, args=()):
+    """Run one statement on a fresh connection; return the first row of a SELECT."""
+    if DATABASE_URL:
+        import psycopg
+        conn, sql = psycopg.connect(DATABASE_URL), sql.replace("?", "%s")
+    else:
+        conn = sqlite3.connect(Path(__file__).with_name("users.db"))
+    try:
+        cur = conn.execute(sql, args)
+        row = cur.fetchone() if cur.description else None
+        conn.commit()
+        return row and tuple(bytes(v) if isinstance(v, memoryview) else v for v in row)
+    finally:
+        conn.close()
+
+
+_run("CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY, name TEXT, salt BYTEA, pw BYTEA)")
+_run("CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, email TEXT, expires DOUBLE PRECISION)")
 LOCK = threading.RLock()
 PENDING, TRIES = {}, {}
 
@@ -58,7 +77,7 @@ def start(kind, data):
         raise ValueError("Enter a valid e-mail address.")
     with LOCK:
         _limit(email)
-        row = DB.execute("SELECT name,salt,pw FROM users WHERE email=?", (email,)).fetchone()
+        row = _run("SELECT name,salt,pw FROM users WHERE email=?", (email,))
         if kind == "signup":
             if len(pw) < 8 or not re.search(r"[A-Za-z]", pw) or not re.search(r"\d", pw):
                 raise ValueError("Use 8 or more characters with letters and numbers.")
@@ -85,19 +104,17 @@ def verify(data):
             raise ValueError("That code is not right.")
         del PENDING[email]
         if p["user"]:
-            DB.execute("INSERT OR IGNORE INTO users VALUES(?,?,?,?)", (email, *p["user"]))
+            _run("INSERT INTO users VALUES(?,?,?,?) ON CONFLICT (email) DO NOTHING", (email, *p["user"]))
         token = secrets.token_urlsafe(32)
-        DB.execute("INSERT INTO sessions VALUES(?,?,?)", (_digest(token), email, time.time() + 7 * 86400))
-        DB.commit()
+        _run("INSERT INTO sessions VALUES(?,?,?)", (_digest(token), email, time.time() + 7 * 86400))
     return token
 
 def who(token):
     with LOCK:
-        row = DB.execute("SELECT u.name FROM sessions s JOIN users u USING(email) WHERE token=? AND expires>?",
-                         (_digest(token), time.time())).fetchone()
+        row = _run("SELECT u.name FROM sessions s JOIN users u USING(email) WHERE token=? AND expires>?",
+                   (_digest(token), time.time()))
     return row and row[0]
 
 def logout(token):
     with LOCK:
-        DB.execute("DELETE FROM sessions WHERE token=?", (_digest(token),))
-        DB.commit()
+        _run("DELETE FROM sessions WHERE token=?", (_digest(token),))
