@@ -268,12 +268,12 @@ function renderRoomsTable(rooms, unit) {
 
   tbody.innerHTML = filtered
     .map((r) => {
-      const area = r.area ?? Math.round(r.width * r.height * 100) / 100;
+      const area = r.clear_area ?? r.area ?? Math.round(r.width * r.height * 100) / 100;
       const label = r.label || r.type.replace(/_/g, " ");
       return `<tr>
         <td><strong>${esc(label)}</strong></td>
         <td>${r.floor === 1 ? "Ground" : esc(r.floor)}</td>
-        <td>${esc(r.width)} × ${esc(r.height)} ${esc(unit)}</td>
+        <td>${esc(r.clear_width ?? r.width)} × ${esc(r.clear_height ?? r.height)} ${esc(unit)}</td>
         <td>${esc(area)} ${esc(unit)}²</td>
         <td>${(r.doors || []).length}</td>
         <td>${(r.windows || []).length}</td>
