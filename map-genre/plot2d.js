@@ -105,6 +105,10 @@ function normalizeToMeters(data) {
       height,
       floor: Number(r.floor || 1),
       area: Number.isFinite(Number(r.area)) ? Number(r.area) : width * height,
+      // inside-the-walls size; rooms without walls keep their outline size
+      clearWidth: m(r.clear_width, width),
+      clearHeight: m(r.clear_height, height),
+      clearArea: m(r.clear_area, Number.isFinite(Number(r.area)) ? Number(r.area) : width * height),
       rects: Array.isArray(r.rects) ? r.rects.map((sr) => ({
         x: m(sr.x), y: m(sr.y), width: m(sr.width), height: m(sr.height),
       })) : null,
@@ -572,10 +576,10 @@ function drawPlan() {
       ctx.fillStyle = stroke; ctx.font = "600 9.5px Instrument Sans, sans-serif";
       const midText = isStair && shortShape
         ? `${shortShape}${r.risers != null ? ` · ${r.risers}R` : ""}`
-        : `${fmtM(r.width)}×${fmtM(r.height)} ${u}`;
+        : `${fmtM(r.clearWidth)}×${fmtM(r.clearHeight)} ${u}`;
       ctx.fillText(midText, cx, cy + 3);
       ctx.fillStyle = "#334155"; ctx.font = "500 9px Instrument Sans, sans-serif";
-      ctx.fillText(isStair ? `${fmtM(r.width)}×${fmtM(r.height)} ${u}` : `${fmtM(r.area, 1)} ${u}²`, cx, cy + 16);
+      ctx.fillText(isStair ? `${fmtM(r.clearWidth)}×${fmtM(r.clearHeight)} ${u}` : `${fmtM(r.clearArea, 1)} ${u}²`, cx, cy + 16);
     } else if (isStair && rw >= 34 && rh >= 85) {
       // Narrow tall exterior/interior staircase flight (e.g., ~4 ft wide straight run)
       drawLabelPill(ctx, cx, cy, Math.min(rw - 4, 48), 52);
@@ -598,7 +602,7 @@ function drawPlan() {
       ctx.fillStyle = "#0f172a"; ctx.font = "700 8.5px Instrument Sans, sans-serif";
       ctx.fillText(isStair ? "Stairs" : r.label, cx, cy - 4, rw - 6);
       ctx.fillStyle = stroke; ctx.font = "600 8px Instrument Sans, sans-serif";
-      ctx.fillText(`${fmtM(r.width)}×${fmtM(r.height)}${u}`, cx, cy + 7);
+      ctx.fillText(`${fmtM(r.clearWidth)}×${fmtM(r.clearHeight)}${u}`, cx, cy + 7);
     } else {
       if (isStair) {
         drawLabelPill(ctx, cx, cy, Math.min(rw - 2, 26), 13);
@@ -786,7 +790,7 @@ function inspect(e) {
   hoveredRoomId = newRId;
   drawPlan();
   if (pHit) setStatus(`Pillar ${pHit.id}: ${fmtM(pHit.width || pHit.size)} × ${fmtM(pHit.height || pHit.size)} ${u}. ${pHit.reason}`);
-  else if (hit) setStatus(`${hit.label}: ${fmtM(hit.width)} × ${fmtM(hit.height)} ${u}, ${fmtM(hit.area, 1)} ${u}². Doors: ${hit.doors.length}, windows: ${hit.windows.length}.`);
+  else if (hit) setStatus(`${hit.label}: ${fmtM(hit.clearWidth)} × ${fmtM(hit.clearHeight)} ${u} inside the walls, ${fmtM(hit.clearArea, 1)} ${u}². Doors: ${hit.doors.length}, windows: ${hit.windows.length}.`);
   else setStatus(HINT);
 }
 
