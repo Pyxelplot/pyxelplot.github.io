@@ -32,6 +32,7 @@ DEFAULT_INPUT = {
     "kitchens": 1,
     "dining_room": True,
     "parking_spaces": 1,
+    "corridors": 1,
     "has_balcony": True,
     "study_room": False,
     "vastu_preference": False,
