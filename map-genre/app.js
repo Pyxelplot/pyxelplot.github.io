@@ -6,6 +6,7 @@ const FLOOR_FIELDS = [
   "bedrooms", "bathrooms", "living_rooms",
   "kitchens", "dining_rooms", "balconies",
   "study_rooms", "store_rooms", "cars_to_park",
+  "corridors",
 ];
 
 function defaultFloorConfig(floorNum) {
@@ -14,12 +15,14 @@ function defaultFloorConfig(floorNum) {
       floor: 1, bedrooms: 3, bathrooms: 2, living_rooms: 1,
       kitchens: 1, dining_rooms: 1, balconies: 1,
       study_rooms: 0, store_rooms: 0, cars_to_park: 1,
+      corridors: 1,
     };
   }
   return {
     floor: floorNum, bedrooms: 2, bathrooms: 1, living_rooms: 0,
     kitchens: 0, dining_rooms: 0, balconies: 1,
     study_rooms: 0, store_rooms: 0, cars_to_park: 0,
+    corridors: 1,
   };
 }
 
@@ -92,7 +95,7 @@ function renderFloorTotals() {
   const cfgs = getActiveFloorConfigs();
   const sum = (k) => cfgs.reduce((acc, c) => acc + (c[k] || 0), 0);
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  box.textContent = `${cfgs.length === 1 ? "In total" : `Across ${cfgs.length} floors`}: ${plural(sum("bedrooms"), "bedroom")}, ${plural(sum("bathrooms"), "bathroom")}.`;
+  box.textContent = `${cfgs.length === 1 ? "In total" : `Across ${cfgs.length} floors`}: ${plural(sum("bedrooms"), "bedroom")}, ${plural(sum("bathrooms"), "bathroom")} · ${plural(sum("corridors"), "corridor")}.`;
 }
 
 function renderFloorTabs() {
@@ -224,7 +227,8 @@ function collectInputPayload() {
     store_rooms,
     cars_to_park: total("cars_to_park"),
     parking_spaces: total("cars_to_park"),
-    corridor_preference: el("corridor_preference")?.value || "auto",
+    corridors: total("corridors"),
+    corridor_preference: total("corridors") === 0 ? "no" : "yes",
     dining_room: dining_rooms > 0,
     has_balcony: balconies > 0,
     study_room: study_rooms > 0,
@@ -259,7 +263,9 @@ function renderRoomsTable(rooms, unit) {
   const tbody = el("roomsTbody");
   const filterVal = el("floorFilter").value;
   const filtered = filterVal === "all" ? rooms : rooms.filter((r) => String(r.floor) === filterVal);
-  el("roomCountBadge").textContent = `${filtered.length} room${filtered.length === 1 ? "" : "s"}`;
+  const nonCorr = filtered.filter((r) => r.type !== "corridor").length;
+  const corrCnt = filtered.filter((r) => r.type === "corridor" && !r.lobby).length;
+  el("roomCountBadge").textContent = `${nonCorr} room${nonCorr === 1 ? "" : "s"}${corrCnt ? ` + ${corrCnt} corridor${corrCnt === 1 ? "" : "s"}` : ""}`;
 
   if (filtered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No rooms on this floor.</td></tr>`;
@@ -297,12 +303,26 @@ function thumbnail(option) {
     }
     return `<rect x="${Number(r.x)}" y="${h - r.y - r.height}" width="${Number(r.width)}" height="${Number(r.height)}" fill="${fill}" stroke="#a1a1aa" stroke-width="${sw / 2}"${dash}/>`;
   }).join("");
+  const f1Corrs = option.rooms.filter((r) => r.floor === 1 && r.type === "corridor");
+  const corrJoins = [];
+  for (let i = 0; i < f1Corrs.length; i++) {
+    for (let j = i + 1; j < f1Corrs.length; j++) {
+      const a = f1Corrs[i], b = f1Corrs[j];
+      const ox0 = Math.max(a.x, b.x), ox1 = Math.min(a.x + a.width, b.x + b.width);
+      const oy0 = Math.max(a.y, b.y), oy1 = Math.min(a.y + a.height, b.y + b.height);
+      if (Math.abs(ox0 - ox1) < 0.03 && oy1 - oy0 > 0.2) {
+        corrJoins.push(`<line x1="${ox0}" y1="${h - oy0}" x2="${ox0}" y2="${h - oy1}" stroke="${PLAN_FILL.corridor}" stroke-width="${sw * 2.5}"/>`);
+      } else if (Math.abs(oy0 - oy1) < 0.03 && ox1 - ox0 > 0.2) {
+        corrJoins.push(`<line x1="${ox0}" y1="${h - oy0}" x2="${ox1}" y2="${h - oy0}" stroke="${PLAN_FILL.corridor}" stroke-width="${sw * 2.5}"/>`);
+      }
+    }
+  }
   const walls = (option.walls || []).filter((wl) => wl.floor === 1).map((wl) =>
     `<line x1="${Number(wl.x1)}" y1="${h - wl.y1}" x2="${Number(wl.x2)}" y2="${h - wl.y2}" stroke="#27272a" stroke-width="${Number(wl.thickness)}" stroke-linecap="square"/>`).join("");
   const ps = Math.max(w, h) / 60;
   const dots = (option.pillars || []).filter((p) => (p.floors || [1]).includes(1)).map((p) =>
     `<rect x="${Number(p.x) - ps / 2}" y="${h - Number(p.y) - ps / 2}" width="${ps}" height="${ps}" fill="${p.kind === "transfer" ? "#dc2626" : "#0f172a"}"/>`).join("");
-  return `<svg viewBox="0 0 ${Number(w)} ${Number(h)}" aria-hidden="true">${rects}${walls}${dots}</svg>`;
+  return `<svg viewBox="0 0 ${Number(w)} ${Number(h)}" aria-hidden="true">${rects}${corrJoins.join("")}${walls}${dots}</svg>`;
 }
 
 function renderOptions(data) {
@@ -448,9 +468,9 @@ function switchTab(mode) {
   if (mode === "plan" && currentData) refreshPlanFrame();
 }
 
-const STORE = "pyxelplot:design:v5";
+const STORE = "pyxelplot:design:v6";
 const THEME_KEY = "pyxelplot:theme";
-try { localStorage.removeItem("pyxelplot:design"); localStorage.removeItem("pyxelplot:design:v3"); localStorage.removeItem("pyxelplot:design:v4"); } catch {}
+try { localStorage.removeItem("pyxelplot:design"); localStorage.removeItem("pyxelplot:design:v3"); localStorage.removeItem("pyxelplot:design:v4"); localStorage.removeItem("pyxelplot:design:v5"); } catch {}
 
 function applyTheme(theme) {
   const mode = theme === "dark" ? "dark" : "light";
@@ -497,6 +517,7 @@ function fillForm(input = {}) {
   });
   const nFloors = Math.min(5, Math.max(1, parseInt(input.floors, 10) || 1));
   if (el("floors")) el("floors").value = String(nFloors);
+  const fallbackCorr = input.corridor_preference === "no" ? 0 : 1;
   if (Array.isArray(input.floor_configs) && input.floor_configs.length > 0) {
     input.floor_configs.forEach((fc, i) => {
       const f = i + 1;
@@ -505,6 +526,7 @@ function fillForm(input = {}) {
         ...fc,
         floor: f,
         cars_to_park: f === 1 ? Number(fc.cars_to_park ?? fc.parking_spaces ?? 0) : 0,
+        corridors: Number(fc.corridors ?? fallbackCorr),
       };
     });
   } else {
@@ -519,9 +541,10 @@ function fillForm(input = {}) {
       study_rooms: Number(input.study_rooms ?? (input.study_room ? 1 : 0)),
       store_rooms: Number(input.store_rooms ?? 0),
       cars_to_park: Number(input.cars_to_park ?? input.parking_spaces ?? 1),
+      corridors: Number(input.corridors ?? fallbackCorr),
     };
     for (let f = 2; f <= nFloors; f++) {
-      floorCache[f] = defaultFloorConfig(f);
+      floorCache[f] = { ...defaultFloorConfig(f), corridors: fallbackCorr };
     }
   }
   activeFloor = 1;
@@ -588,17 +611,17 @@ el("tabPlan").addEventListener("click", () => switchTab("plan"));
 el("tabTable").addEventListener("click", () => switchTab("table"));
 // Sample plots. The home page links here with ?template=<key>.
 const room = (floor, o) => ({ floor, bedrooms: 0, bathrooms: 0, living_rooms: 0, kitchens: 0, dining_rooms: 0,
-  balconies: 0, study_rooms: 0, store_rooms: 0, cars_to_park: 0, ...o });
+  balconies: 0, study_rooms: 0, store_rooms: 0, cars_to_park: 0, corridors: 1, ...o });
 const TEMPLATES = {
   compact: { title: "1 bedroom", plot: [7.5, 10], terrace: "none",
-    floors: [room(1, { bedrooms: 1, bathrooms: 1, living_rooms: 1, kitchens: 1, cars_to_park: 1 })] },
+    floors: [room(1, { bedrooms: 1, bathrooms: 1, living_rooms: 1, kitchens: 1, cars_to_park: 1, corridors: 0 })] },
   family: { title: "2 bedrooms", plot: [9, 12], terrace: "outside",
-    floors: [room(1, { bedrooms: 2, bathrooms: 2, living_rooms: 1, kitchens: 1, balconies: 1, cars_to_park: 1 })] },
+    floors: [room(1, { bedrooms: 2, bathrooms: 2, living_rooms: 1, kitchens: 1, balconies: 1, cars_to_park: 1, corridors: 0 })] },
   large: { title: "3 bedrooms", plot: [12, 15], terrace: "outside",
-    floors: [room(1, { bedrooms: 3, bathrooms: 2, living_rooms: 1, kitchens: 1, dining_rooms: 1, balconies: 1, cars_to_park: 1 })] },
+    floors: [room(1, { bedrooms: 3, bathrooms: 2, living_rooms: 1, kitchens: 1, dining_rooms: 1, balconies: 1, cars_to_park: 1, corridors: 1 })] },
   duplex: { title: "Two floors", plot: [9, 15], terrace: "outside",
-    floors: [room(1, { bedrooms: 1, bathrooms: 1, living_rooms: 1, kitchens: 1, dining_rooms: 1, cars_to_park: 1 }),
-      room(2, { bedrooms: 2, bathrooms: 2, living_rooms: 1, balconies: 1 })] },
+    floors: [room(1, { bedrooms: 1, bathrooms: 1, living_rooms: 1, kitchens: 1, dining_rooms: 1, cars_to_park: 1, corridors: 1 }),
+      room(2, { bedrooms: 2, bathrooms: 2, living_rooms: 1, balconies: 1, corridors: 1 })] },
 };
 
 function useTemplate(key) {
@@ -607,7 +630,7 @@ function useTemplate(key) {
   fillForm({
     unit: "m", plot_width: t.plot[0], plot_length: t.plot[1], facing: "north", weather: "hot",
     floors: t.floors.length, floor_configs: t.floors, has_garden: false, vastu_preference: false,
-    corridor_preference: "auto", stair_main_location: "inside", stair_terrace_location: t.terrace,
+    stair_main_location: "inside", stair_terrace_location: t.terrace,
     stair_shape: "auto", stair_width: 1.22, wall_height: 3,
     setback_front: 0.305, setback_rear: 0.305, setback_left: 0.305, setback_right: 0.305,
   });
