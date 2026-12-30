@@ -1,7 +1,7 @@
 // A pencil draws each new design, then the finished plan fades in.
 // It works on a layer above the plan canvas, so downloads are always the complete plan.
 (() => {
-  const DRAW_MS = 3200, FADE_MS = 500, SEEN = "pyxelplot:sketched";
+  const DRAW_MS = 4500, FADE_MS = 500, SEEN = "pyxelplot:sketched";
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const plan = document.getElementById("planCanvas"), stage = document.getElementById("canvasStage");
   let job = null;
