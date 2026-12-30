@@ -832,3 +832,6 @@ el("planCanvas").addEventListener("mouseleave", () => {
 });
 
 fetchOutputJson();
+
+// Follow the planner when its light or dark button is pressed.
+addEventListener("storage", (e) => { if (e.key === THEME_KEY && e.newValue) applyTheme(e.newValue); });

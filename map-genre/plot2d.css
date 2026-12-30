@@ -1,5 +1,5 @@
 :root{--surface:#fffefa;--line:#e8e2d4;--ink:#22201b;--muted:#6c675c;--accent:#9a4f2c;--accent-ink:#fffaf2;--stage:#fbf9f3;--dot:#ddd5c2}
-:root[data-theme="dark"]{--surface:#1c1a16;--line:#333027;--ink:#eee9dd;--muted:#a8a191;--accent:#e0a07a;--accent-ink:#201510;--stage:#151411;--dot:#37332a}
+:root[data-theme="dark"]{--surface:#1a221e;--line:#2d3a33;--ink:#e4e9e2;--muted:#9fada2;--accent:#a8c69f;--accent-ink:#132016;--stage:#141a17;--dot:#2a362f}
 *{box-sizing:border-box}
 body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--surface);color:var(--ink);font:13px/1.5 "Instrument Sans",system-ui,sans-serif}
 .topbar,.toolbar,.footbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line)}
