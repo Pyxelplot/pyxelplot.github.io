@@ -6,6 +6,7 @@ const FLOOR_FIELDS = [
   "bedrooms", "bathrooms", "living_rooms",
   "kitchens", "dining_rooms", "balconies",
   "study_rooms", "store_rooms", "cars_to_park",
+  "corridors",
 ];
 
 function defaultFloorConfig(floorNum) {
@@ -14,12 +15,14 @@ function defaultFloorConfig(floorNum) {
       floor: 1, bedrooms: 3, bathrooms: 2, living_rooms: 1,
       kitchens: 1, dining_rooms: 1, balconies: 1,
       study_rooms: 0, store_rooms: 0, cars_to_park: 1,
+      corridors: 1,
     };
   }
   return {
     floor: floorNum, bedrooms: 2, bathrooms: 1, living_rooms: 0,
     kitchens: 0, dining_rooms: 0, balconies: 1,
     study_rooms: 0, store_rooms: 0, cars_to_park: 0,
+    corridors: 1,
   };
 }
 
@@ -69,7 +72,7 @@ function loadActiveFloorToInputs() {
   const cfg = getFloorConfig(activeFloor);
   const title = el("activeFloorTitle");
   if (title) {
-    title.textContent = activeFloor === 1 ? "Floor 1 (Ground) Rooms" : `Floor ${activeFloor} Rooms`;
+    title.textContent = activeFloor === 1 ? "Ground floor" : `Floor ${activeFloor}`;
   }
   FLOOR_FIELDS.forEach((field) => {
     const input = el(field);
@@ -91,20 +94,8 @@ function renderFloorTotals() {
   if (!box) return;
   const cfgs = getActiveFloorConfigs();
   const sum = (k) => cfgs.reduce((acc, c) => acc + (c[k] || 0), 0);
-  const parts = [
-    `${sum("bedrooms")} Bed`,
-    `${sum("bathrooms")} Bath`,
-    `${sum("living_rooms")} Living`,
-    `${sum("kitchens")} Kitchen`,
-  ];
-  if (sum("dining_rooms")) parts.push(`${sum("dining_rooms")} Dining`);
-  if (sum("balconies")) parts.push(`${sum("balconies")} Balcony`);
-  if (sum("study_rooms")) parts.push(`${sum("study_rooms")} Study`);
-  if (sum("store_rooms")) parts.push(`${sum("store_rooms")} Store`);
-  const carsN = sum("cars_to_park"); if (carsN) parts.push(`${carsN} Car${carsN === 1 ? "" : "s"} (~${carsN * 6}m²)`);
-  if (el("has_garden")?.checked) parts.push("Garden");
-  const prefix = cfgs.length === 1 ? "Floor 1 total" : `Total (${cfgs.length} floors)`;
-  box.textContent = `${prefix}: ${parts.join(" · ")}`;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  box.textContent = `${cfgs.length === 1 ? "In total" : `Across ${cfgs.length} floors`}: ${plural(sum("bedrooms"), "bedroom")}, ${plural(sum("bathrooms"), "bathroom")} · ${plural(sum("corridors"), "corridor")}.`;
 }
 
 function renderFloorTabs() {
@@ -115,7 +106,7 @@ function renderFloorTabs() {
   let html = "";
   for (let f = 1; f <= n; f++) {
     getFloorConfig(f);
-    const label = f === 1 ? "Floor 1 (G)" : `Floor ${f}`;
+    const label = f === 1 ? "Ground" : `Floor ${f}`;
     html += `<button type="button" role="tab" aria-selected="${f === activeFloor}" class="floor-tab${f === activeFloor ? " active" : ""}" data-floor="${f}">${label}</button>`;
   }
   bar.innerHTML = html;
@@ -173,17 +164,6 @@ function convertLengths() {
   });
 }
 
-function syncTerrainControl() {
-  const isSloped = el("terrain").value === "sloped";
-  const slopeInput = el("slope_angle_deg");
-  slopeInput.disabled = !isSloped;
-  if (!isSloped) {
-    slopeInput.value = "0";
-  } else if (Number(slopeInput.value) === 0) {
-    slopeInput.value = "10";
-  }
-}
-
 function syncStairControls() {
   const mainSel = el("stair_main_location");
   const terraceSel = el("stair_terrace_location");
@@ -201,13 +181,8 @@ function syncStairControls() {
   if (shapeSel) shapeSel.disabled = !needsAny;
 
   if (hint) {
-    if (!needsAny) {
-      hint.textContent = "No staircase selected for a 1-floor plan without terrace access.";
-    } else if (!needsMain) {
-      hint.textContent = "1 floor: only Top Floor to Terrace applies. Default width ≈ 4 ft (1.22 m); bends and mid-landings are added automatically as needed.";
-    } else {
-      hint.textContent = "Default width ≈ 4 ft (1.22 m). Floor-to-floor applies between levels; bends (90°/180°) and mid-landings are added automatically as needed.";
-    }
+    hint.textContent = !needsAny ? "A one-floor home with no terrace stairs has no staircase."
+      : !needsMain ? "With one floor, only the terrace stairs apply." : "Bends and landings are added when needed.";
   }
 }
 
@@ -216,11 +191,12 @@ async function checkBackend() {
   try {
     const res = await fetch(`${API_BASE}/health`);
     if (!res.ok) throw new Error("Unhealthy");
-    pill.textContent = "Server online";
+    pill.textContent = "Server ready";
     pill.className = "status-pill online";
   } catch {
-    pill.textContent = "Server offline";
+    pill.textContent = "Server not reachable";
     pill.className = "status-pill offline";
+    pill.title = "The server may be waking up. Try again in a minute.";
   }
 }
 
@@ -237,11 +213,8 @@ function collectInputPayload() {
     plot_width: Number(el("plot_width").value),
     plot_length: Number(el("plot_length").value),
     unit,
-    terrain: el("terrain").value,
-    slope_angle_deg: Number(el("slope_angle_deg").value || 0),
     weather: el("weather").value,
     facing: el("facing").value,
-    location: el("location").value.trim(),
     floors: floor_configs.length,
     floor_configs,
     bedrooms: total("bedrooms"),
@@ -254,13 +227,13 @@ function collectInputPayload() {
     store_rooms,
     cars_to_park: total("cars_to_park"),
     parking_spaces: total("cars_to_park"),
-    corridor_preference: el("corridor_preference")?.value || "auto",
+    corridors: total("corridors"),
+    corridor_preference: total("corridors") === 0 ? "no" : "yes",
     dining_room: dining_rooms > 0,
     has_balcony: balconies > 0,
     study_room: study_rooms > 0,
     has_garden: Boolean(el("has_garden")?.checked),
     vastu_preference: el("vastu_preference").checked,
-    architectural_style: el("architectural_style").value,
     stair_main_location: el("stair_main_location")?.value || "inside",
     stair_terrace_location: el("stair_terrace_location")?.value || "outside",
     stair_width: Number(el("stair_width")?.value || (unit === "ft" ? 4.0 : 1.22)),
@@ -270,45 +243,16 @@ function collectInputPayload() {
     setback_left: Number(el("setback_left").value || 0),
     setback_right: Number(el("setback_right").value || 0),
     wall_height: Number(el("wall_height").value || 3),
-    user_notes: el("user_notes").value.trim(),
   };
-}
-
-function formatOpenings(list, unit) {
-  if (!Array.isArray(list) || list.length === 0) {
-    return "—";
-  }
-  return list
-    .map((o) => {
-      const extra = o.connects_to ? ` → ${esc(o.connects_to)}` : o.shading_overhang != null ? ` (ovh ${esc(o.shading_overhang)}${esc(unit)})` : "";
-      return `<div><span class="mono">${esc(o.wall)}</span> ${esc(o.width)}×${esc(o.height)}${esc(unit)} @${esc(o.offset)}${esc(unit)}${extra}</div>`;
-    })
-    .join("");
-}
-
-function formatStairMeta(r, unit) {
-  if (r.type !== "staircase" || !r.stair_shape) return "";
-  const loc = r.is_exterior ? "Outside" : "Inside";
-  const shapeLabel = {
-    straight: "Straight",
-    u_shape: "U-180°",
-    l_shape: "L-90°",
-  }[r.stair_shape] || r.stair_shape;
-  const parts = [loc, shapeLabel];
-  if (r.risers != null) parts.push(`${r.risers}R`);
-  if (r.stair_width != null) parts.push(`${r.stair_width}${unit} wide`);
-  if (r.in_setback) parts.push("in setback");
-  return `<div class="mono" style="font-size:0.75em;color:#475569;">${esc(parts.join(" · "))}</div>`;
 }
 
 function populateFloorFilter(rooms) {
   const select = el("floorFilter");
   const prev = select.value;
   const floors = [...new Set(rooms.map((r) => r.floor))].sort((a, b) => a - b);
-  select.innerHTML = `<option value="all">All Floors (${rooms.length})</option>` +
+  select.innerHTML = `<option value="all">All floors</option>` +
     floors.map((f) => {
-      const count = rooms.filter((r) => r.floor === f).length;
-      return `<option value="${esc(f)}">Floor ${esc(f)} (${count})</option>`;
+      return `<option value="${esc(f)}">${f === 1 ? "Ground" : `Floor ${esc(f)}`}</option>`;
     }).join("");
   if (prev !== "all" && floors.includes(Number(prev))) {
     select.value = prev;
@@ -319,10 +263,12 @@ function renderRoomsTable(rooms, unit) {
   const tbody = el("roomsTbody");
   const filterVal = el("floorFilter").value;
   const filtered = filterVal === "all" ? rooms : rooms.filter((r) => String(r.floor) === filterVal);
-  el("roomCountBadge").textContent = `${filtered.length} room${filtered.length === 1 ? "" : "s"}`;
+  const nonCorr = filtered.filter((r) => r.type !== "corridor").length;
+  const corrCnt = filtered.length - nonCorr;
+  el("roomCountBadge").textContent = `${nonCorr} room${nonCorr === 1 ? "" : "s"}${corrCnt ? ` + ${corrCnt} corridor${corrCnt === 1 ? "" : "s"}` : ""}`;
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="11" class="empty-cell">No rooms match this filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No rooms on this floor.</td></tr>`;
     return;
   }
 
@@ -330,66 +276,69 @@ function renderRoomsTable(rooms, unit) {
     .map((r) => {
       const area = r.area ?? Math.round(r.width * r.height * 100) / 100;
       const label = r.label || r.type.replace(/_/g, " ");
-      const stairMeta = formatStairMeta(r, unit);
       return `<tr>
-        <td class="mono">${esc(r.id)}</td>
-        <td><strong>${esc(label)}</strong>${stairMeta}</td>
-        <td class="mono">${esc(r.type)}</td>
-        <td>${esc(r.floor)}</td>
-        <td class="mono">${esc(r.x)} ${esc(unit)}</td>
-        <td class="mono">${esc(r.y)} ${esc(unit)}</td>
-        <td class="mono">${esc(r.width)} ${esc(unit)}</td>
-        <td class="mono">${esc(r.height)} ${esc(unit)}</td>
-        <td class="mono">${esc(area)} ${esc(unit)}²</td>
-        <td class="opening-list">${formatOpenings(r.doors, unit)}</td>
-        <td class="opening-list">${formatOpenings(r.windows, unit)}</td>
+        <td><strong>${esc(label)}</strong></td>
+        <td>${r.floor === 1 ? "Ground" : esc(r.floor)}</td>
+        <td>${esc(r.width)} × ${esc(r.height)} ${esc(unit)}</td>
+        <td>${esc(area)} ${esc(unit)}²</td>
+        <td>${(r.doors || []).length}</td>
+        <td>${(r.windows || []).length}</td>
       </tr>`;
     })
     .join("");
 }
 
-const PLAN_FILL = {
-  living_room: "#bfdbfe", dining: "#fed7aa", kitchen: "#fde68a", bedroom: "#c7d2fe",
-  master_bedroom: "#ddd6fe", bathroom: "#a5f3fc", dressing: "#f3e8d8", store: "#eee7dc",
-  balcony: "#bbf7d0", garden: "#d9f99d", garage: "#cbd5e1", study: "#f5d0fe", staircase: "#e2e8f0",
-};
+const PLAN_FILL = { bathroom: "#eef5f8", balcony: "#eef6ee", garden: "#e4f1dc", garage: "#ececea", staircase: "#f4f4f2", corridor: "#fafaf9" };
 
 function thumbnail(option) {
   const { plot_width: w, plot_length: h } = option.summary;
   const sw = w / 150;
   const rects = option.rooms.filter((r) => r.floor === 1).map((r) => {
     const isExtStair = r.type === "staircase" && r.is_exterior;
-    const fill = isExtStair ? "#e0f2fe" : (PLAN_FILL[r.type] || "#eef2f8");
+    const fill = isExtStair ? "#e0f2fe" : (PLAN_FILL[r.type] || "#ffffff");
     const dash = (isExtStair || r.type === "garden") ? ` stroke-dasharray="${sw * 4},${sw * 2}"` : "";
     if (Array.isArray(r.polygon) && r.polygon.length >= 3) {
       const pts = r.polygon.map(([px, py]) => `${Number(px)},${h - Number(py)}`).join(" ");
-      return `<polygon points="${pts}" fill="${fill}" stroke="#14213d" stroke-width="${sw}"${dash}/>`;
+      return `<polygon points="${pts}" fill="${fill}" stroke="#a1a1aa" stroke-width="${sw / 2}"${dash}/>`;
     }
-    return `<rect x="${Number(r.x)}" y="${h - r.y - r.height}" width="${Number(r.width)}" height="${Number(r.height)}" fill="${fill}" stroke="#14213d" stroke-width="${sw}"${dash}/>`;
+    return `<rect x="${Number(r.x)}" y="${h - r.y - r.height}" width="${Number(r.width)}" height="${Number(r.height)}" fill="${fill}" stroke="#a1a1aa" stroke-width="${sw / 2}"${dash}/>`;
   }).join("");
-  const ps = Math.max(w, h) / 48;
+  const f1Corrs = option.rooms.filter((r) => r.floor === 1 && r.type === "corridor");
+  const corrJoins = [];
+  for (let i = 0; i < f1Corrs.length; i++) {
+    for (let j = i + 1; j < f1Corrs.length; j++) {
+      const a = f1Corrs[i], b = f1Corrs[j];
+      const ox0 = Math.max(a.x, b.x), ox1 = Math.min(a.x + a.width, b.x + b.width);
+      const oy0 = Math.max(a.y, b.y), oy1 = Math.min(a.y + a.height, b.y + b.height);
+      if (Math.abs(ox0 - ox1) < 0.03 && oy1 - oy0 > 0.2) {
+        corrJoins.push(`<line x1="${ox0}" y1="${h - oy0}" x2="${ox0}" y2="${h - oy1}" stroke="${PLAN_FILL.corridor}" stroke-width="${sw * 2.5}"/>`);
+      } else if (Math.abs(oy0 - oy1) < 0.03 && ox1 - ox0 > 0.2) {
+        corrJoins.push(`<line x1="${ox0}" y1="${h - oy0}" x2="${ox1}" y2="${h - oy0}" stroke="${PLAN_FILL.corridor}" stroke-width="${sw * 2.5}"/>`);
+      }
+    }
+  }
+  const walls = (option.walls || []).filter((wl) => wl.floor === 1).map((wl) =>
+    `<line x1="${Number(wl.x1)}" y1="${h - wl.y1}" x2="${Number(wl.x2)}" y2="${h - wl.y2}" stroke="#27272a" stroke-width="${Number(wl.thickness)}" stroke-linecap="square"/>`).join("");
+  const ps = Math.max(w, h) / 60;
   const dots = (option.pillars || []).filter((p) => (p.floors || [1]).includes(1)).map((p) =>
     `<rect x="${Number(p.x) - ps / 2}" y="${h - Number(p.y) - ps / 2}" width="${ps}" height="${ps}" fill="${p.kind === "transfer" ? "#dc2626" : "#0f172a"}"/>`).join("");
-  return `<svg viewBox="0 0 ${Number(w)} ${Number(h)}" aria-hidden="true">${rects}${dots}</svg>`;
+  return `<svg viewBox="0 0 ${Number(w)} ${Number(h)}" aria-hidden="true">${rects}${corrJoins.join("")}${walls}${dots}</svg>`;
 }
 
 function renderOptions(data) {
   const options = data.options || [];
   el("optionBar").innerHTML = options.map((o, i) => {
-    const pList = Array.isArray(o.pillars) ? o.pillars : [];
-    const tr = pList.filter((p) => p.kind === "transfer").length;
-    const pLabel = pList.length ? `<span>${esc(pList.length)} pillars${tr ? ` (${esc(tr)} transfer)` : ""}</span>` : "";
-    return `<button type="button" class="option-card${i === (data.selected || 0) ? " active" : ""}" data-i="${i}">
-      ${thumbnail(o)}<strong>Design ${i + 1}: ${esc(o.name)}</strong>
-      <span>Score ${esc(o.score)}/100</span>${(o.summary.warnings || []).some((w) => /shrunk|minimum/.test(w)) ? "<span>Some rooms are tight</span>" : ""}${pLabel}<span>Corridor ${esc(o.summary.circulation_pct)}% of floor area</span>
-      <span>Window to room area ${esc(o.summary.daylight_pct)}%</span></button>`;
+    const tight = (o.summary.warnings || []).some((w) => /shrunk|minimum/.test(w));
+    return `<button type="button" class="option-card${i === (data.selected || 0) ? " active" : ""}" aria-pressed="${i === (data.selected || 0)}" data-i="${i}">
+      ${thumbnail(o)}<strong>${esc(o.name)}</strong>
+      <span>Score ${esc(o.score)} of 100</span>${tight ? "<span>Some rooms are tight</span>" : ""}</button>`;
   }).join("");
   el("moreBtn").classList.toggle("hidden", !data.has_more || options.length >= MAX_OPTIONS);
 }
 
 function selectOption(index) {
-  const { summary, rooms, pillars } = currentData.options[index];
-  const data = { ...currentData, summary, rooms, pillars: pillars || [], selected: index };
+  const { summary, rooms, pillars, walls } = currentData.options[index];
+  const data = { ...currentData, summary, rooms, pillars: pillars || [], walls: walls || [], selected: index };
   renderDesign(data);
   saveDesign(data);
 }
@@ -422,8 +371,7 @@ async function showMore() {
     else renderOptions(currentData);
     setStatus(added.length ? `Added ${added.length} more (${currentData.options.length} of ${MAX_OPTIONS} total).` : "No more distinct designs for these inputs.", "ok");
   } catch (err) {
-    const localHint = API_BASE.startsWith("http://127.0.0.1") ? " (make sure your local backend is running on port 8002)" : "";
-    setStatus(`Backend error: ${err.message}${localHint}`, "err");
+    setStatus(err instanceof TypeError ? "Cannot reach the server. Wait a minute and try again." : err.message, "err");
   } finally {
     btn.disabled = false;
   }
@@ -437,59 +385,34 @@ function renderDesign(data) {
   const s = data.summary || {};
   const unit = s.unit || data.input?.unit || "m";
 
+  // Footing notes and the engineering disclaimer are advice, so they sit under "Good to know".
+  const all = Array.isArray(s.warnings) ? s.warnings : [];
+  const warnings = all.filter((w) => !/^Boundary footings/.test(w));
   const warningBox = el("warningBox");
-  if (Array.isArray(s.warnings) && s.warnings.length > 0) {
-    warningBox.textContent = s.warnings.join(" ");
-    warningBox.classList.remove("hidden");
-  } else {
-    warningBox.classList.add("hidden");
-  }
+  warningBox.innerHTML = warnings.map((w) => `<p>${esc(w)}</p>`).join("");
+  warningBox.classList.toggle("hidden", warnings.length === 0);
 
-  let plotVal = "—";
-  if (s.plot_area != null) {
-    plotVal = s.unused_pct != null
-      ? `${s.plot_area} ${unit}² (${s.unused_pct}% unused)`
-      : `${s.plot_area} ${unit}²`;
-  }
-
-  let buildableVal = "—";
-  if (s.buildable_width != null) {
-    buildableVal = s.ground_coverage_pct != null
-      ? `${s.buildable_width} × ${s.buildable_length} ${unit} (${s.ground_coverage_pct}% cov.)`
-      : `${s.buildable_width} × ${s.buildable_length} ${unit}`;
-  }
-
-  let builtVal = "—";
-  if (s.total_built_area != null) {
-    builtVal = s.exterior_stair_area > 0
-      ? `${s.total_built_area} ${unit}² (incl. ${s.exterior_stair_area} ext. stair)`
-      : `${s.total_built_area} ${unit}²`;
-  }
-
-  const pillarsVal = Array.isArray(data.pillars)
-    ? `${data.pillars.length} (${data.pillars.filter((p) => p.kind === "transfer").length} transfer)`
-    : (s.pillar_count != null ? `${s.pillar_count} (${s.transfer_pillar_count || 0} transfer)` : "—");
-
-  const cards = [
-    ["Plot Area", plotVal],
-    ["Buildable Footprint", buildableVal],
-    ["Total Built Area", builtVal],
-    ["Floors", s.floors ?? "—"],
-    ["Pillars", pillarsVal],
-    ["Foundation", s.foundation_type ?? "—"],
-    ["Roof System", s.roof_type ?? "—"],
+  const WALLS = { hot: [30, 11.5], humid: [23, 11.5], rainy: [30, 11.5], cold: [35, 15] };
+  const [outer, inner] = WALLS[s.weather] || WALLS.hot;
+  const rows = [
+    ["Plot area", s.plot_area != null && `${s.plot_area} ${unit}²`],
+    ["Built-up area", s.total_built_area != null && `${s.total_built_area} ${unit}²`],
+    ["Footprint", s.buildable_width != null && `${s.buildable_width} × ${s.buildable_length} ${unit}`],
+    ["Floors", s.floors],
+    ["Outer walls", `${outer} cm`],
+    ["Inner walls", `${inner} cm`],
+    ["Pillars", Array.isArray(data.pillars) && data.pillars.length],
   ];
-  el("summaryGrid").innerHTML = cards
-    .map(([label, val]) => `<div class="kpi-card"><div class="kpi-label">${esc(label)}</div><div class="kpi-val">${esc(val)}</div></div>`)
+  el("summaryGrid").innerHTML = rows
+    .map(([label, val]) => `<div><dt>${label}</dt><dd>${esc(val === false ? "—" : val ?? "—")}</dd></div>`)
     .join("");
 
-  const notes = Array.isArray(s.climate_recommendations) ? s.climate_recommendations : [];
-  el("climateList").innerHTML = notes.map((n) => `<span class="note-chip">${esc(n)}</span>`).join("");
+  const notes = [...(Array.isArray(s.climate_recommendations) ? s.climate_recommendations : []), ...all.filter((w) => /^Boundary footings/.test(w))];
+  el("climateList").innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join("");
 
   renderOptions(data);
   populateFloorFilter(data.rooms);
   renderRoomsTable(data.rooms, unit);
-  el("jsonPreview").textContent = JSON.stringify(data, null, 2);
 }
 
 async function handleGenerate(event) {
@@ -501,7 +424,7 @@ async function handleGenerate(event) {
     return;
   }
   btn.disabled = true;
-  setStatus("Drawing your plan… the free server can take a minute to wake up.");
+  setStatus("Drawing your plan… the first one can take a minute while the server wakes up.");
   try {
     const res = await fetch(`${API_BASE}/generate`, {
       method: "POST",
@@ -513,17 +436,17 @@ async function handleGenerate(event) {
     renderDesign(data);
     saveDesign(data);
     switchTab("plan");
-    setStatus(`Generated ${data.rooms.length} rooms. The floor plan is updated.`, "ok");
+    setStatus("Your plan is ready.", "ok");
     checkBackend();
+    if (matchMedia("(max-width: 860px)").matches) el("stage").scrollIntoView({ behavior: "smooth" });
   } catch (err) {
-    const localHint = API_BASE.startsWith("http://127.0.0.1") ? " (make sure your local backend is running on port 8002)" : "";
-    setStatus(`Backend error: ${err.message}${localHint}`, "err");
+    setStatus(err instanceof TypeError ? "Cannot reach the server. Wait a minute and try again." : err.message, "err");
   } finally {
     btn.disabled = false;
   }
 }
 
-async function loadLatestJsonFile() {
+async function loadSample() {
   try {
     const res = await fetch(`./output.json?t=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -531,48 +454,28 @@ async function loadLatestJsonFile() {
     renderDesign(data);
     saveDesign(data);
     fillForm(data.input);
-    setStatus("Loaded the sample design.", "ok");
+    setStatus("This is a sample. Change the details and generate your own.");
   } catch (err) {
-    setStatus(`Could not load ./output.json: ${err.message}`, "err");
+    setStatus(`Could not load the sample plan. (${err.message})`, "err");
   }
-}
-
-function downloadOutputJson() {
-  if (!currentData) {
-    setStatus("Nothing to download yet.", "err");
-    return;
-  }
-  const blob = new Blob([JSON.stringify(currentData, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "output.json";
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 function switchTab(mode) {
-  [["plan", "Plan"], ["table", "Table"], ["json", "Json"]].forEach(([key, name]) => {
+  [["plan", "Plan"], ["table", "Table"]].forEach(([key, name]) => {
     el(`tab${name}`).classList.toggle("active", key === mode);
     el(`panel${name}`).classList.toggle("hidden", key !== mode);
   });
-  el("copyJsonBtn").classList.toggle("hidden", mode !== "json");
-  el("floorFilter").parentElement.classList.toggle("hidden", mode !== "table");
-  if (mode === "plan" && currentData) {
-    refreshPlanFrame();
-  }
+  if (mode === "plan" && currentData) refreshPlanFrame();
 }
 
-const STORE = "pyxelplot:design:v5";
+const STORE = "pyxelplot:design:v6";
 const THEME_KEY = "pyxelplot:theme";
-try { localStorage.removeItem("pyxelplot:design"); localStorage.removeItem("pyxelplot:design:v3"); localStorage.removeItem("pyxelplot:design:v4"); } catch {}
+try { localStorage.removeItem("pyxelplot:design"); localStorage.removeItem("pyxelplot:design:v3"); localStorage.removeItem("pyxelplot:design:v4"); localStorage.removeItem("pyxelplot:design:v5"); } catch {}
 
 function applyTheme(theme) {
   const mode = theme === "dark" ? "dark" : "light";
   document.documentElement.dataset.theme = mode;
-  const btn = el("themeToggleBtn");
-  if (btn) btn.textContent = mode === "dark" ? "Light mode" : "Dark mode";
-  try { localStorage.setItem(THEME_KEY, mode); } catch {}
+  el("themeToggleBtn").textContent = mode === "dark" ? "Light mode" : "Dark mode";
   try {
     const win = el("panelPlan")?.contentWindow;
     if (win && typeof win.applyTheme === "function") win.applyTheme(mode);
@@ -580,12 +483,10 @@ function applyTheme(theme) {
 }
 
 function initTheme() {
-  let savedTheme = "light";
-  try { savedTheme = localStorage.getItem(THEME_KEY) || "light"; } catch {}
-  applyTheme(savedTheme);
-  el("themeToggleBtn")?.addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    applyTheme(next);
+  applyTheme(document.documentElement.dataset.theme);
+  el("themeToggleBtn").addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    try { localStorage.setItem(THEME_KEY, document.documentElement.dataset.theme); } catch {}
   });
 }
 
@@ -616,6 +517,7 @@ function fillForm(input = {}) {
   });
   const nFloors = Math.min(5, Math.max(1, parseInt(input.floors, 10) || 1));
   if (el("floors")) el("floors").value = String(nFloors);
+  const fallbackCorr = input.corridor_preference === "no" ? 0 : 1;
   if (Array.isArray(input.floor_configs) && input.floor_configs.length > 0) {
     input.floor_configs.forEach((fc, i) => {
       const f = i + 1;
@@ -624,6 +526,7 @@ function fillForm(input = {}) {
         ...fc,
         floor: f,
         cars_to_park: f === 1 ? Number(fc.cars_to_park ?? fc.parking_spaces ?? 0) : 0,
+        corridors: Number(fc.corridors ?? fallbackCorr),
       };
     });
   } else {
@@ -638,15 +541,14 @@ function fillForm(input = {}) {
       study_rooms: Number(input.study_rooms ?? (input.study_room ? 1 : 0)),
       store_rooms: Number(input.store_rooms ?? 0),
       cars_to_park: Number(input.cars_to_park ?? input.parking_spaces ?? 1),
+      corridors: Number(input.corridors ?? fallbackCorr),
     };
     for (let f = 2; f <= nFloors; f++) {
-      floorCache[f] = defaultFloorConfig(f);
+      floorCache[f] = { ...defaultFloorConfig(f), corridors: fallbackCorr };
     }
   }
   activeFloor = 1;
-  initTheme();
-syncUnitLabels();
-  el("slope_angle_deg").disabled = el("terrain").value !== "sloped";
+  syncUnitLabels();
   syncStairControls();
   renderFloorTabs();
 }
@@ -684,7 +586,6 @@ el("unit").addEventListener("change", () => {
   syncUnitLabels();
   convertLengths();
 });
-el("terrain").addEventListener("change", syncTerrainControl);
 el("floors").addEventListener("input", () => { syncStairControls(); renderFloorTabs(); });
 el("floors").addEventListener("change", () => { syncStairControls(); renderFloorTabs(); });
 el("floorTabs")?.addEventListener("click", (e) => {
@@ -700,8 +601,6 @@ if (el("stair_terrace_location")) {
   el("stair_terrace_location").addEventListener("change", syncStairControls);
 }
 el("designForm").addEventListener("submit", handleGenerate);
-el("loadLatestBtn").addEventListener("click", loadLatestJsonFile);
-el("downloadJsonBtn").addEventListener("click", downloadOutputJson);
 el("floorFilter").addEventListener("change", () => {
   if (currentData) {
     const unit = currentData.summary?.unit || currentData.input?.unit || "m";
@@ -710,34 +609,45 @@ el("floorFilter").addEventListener("change", () => {
 });
 el("tabPlan").addEventListener("click", () => switchTab("plan"));
 el("tabTable").addEventListener("click", () => switchTab("table"));
-el("tabJson").addEventListener("click", () => switchTab("json"));
-el("copyJsonBtn").addEventListener("click", async () => {
-  if (!currentData) return;
-  try {
-    await navigator.clipboard.writeText(JSON.stringify(currentData, null, 2));
-    setStatus("Copied JSON to clipboard.", "ok");
-  } catch {
-    setStatus("Clipboard copy blocked by browser.", "err");
-  }
+// Sample plots. The home page links here with ?template=<key>.
+const room = (floor, o) => ({ floor, bedrooms: 0, bathrooms: 0, living_rooms: 0, kitchens: 0, dining_rooms: 0,
+  balconies: 0, study_rooms: 0, store_rooms: 0, cars_to_park: 0, corridors: 1, ...o });
+const TEMPLATES = {
+  compact: { title: "1 bedroom", plot: [7.5, 10], terrace: "none",
+    floors: [room(1, { bedrooms: 1, bathrooms: 1, living_rooms: 1, kitchens: 1, cars_to_park: 1, corridors: 0 })] },
+  family: { title: "2 bedrooms", plot: [9, 12], terrace: "outside",
+    floors: [room(1, { bedrooms: 2, bathrooms: 2, living_rooms: 1, kitchens: 1, balconies: 1, cars_to_park: 1, corridors: 0 })] },
+  large: { title: "3 bedrooms", plot: [12, 15], terrace: "outside",
+    floors: [room(1, { bedrooms: 3, bathrooms: 2, living_rooms: 1, kitchens: 1, dining_rooms: 1, balconies: 1, cars_to_park: 1, corridors: 1 })] },
+  duplex: { title: "Two floors", plot: [9, 15], terrace: "outside",
+    floors: [room(1, { bedrooms: 1, bathrooms: 1, living_rooms: 1, kitchens: 1, dining_rooms: 1, cars_to_park: 1, corridors: 1 }),
+      room(2, { bedrooms: 2, bathrooms: 2, living_rooms: 1, balconies: 1, corridors: 1 })] },
+};
+
+function useTemplate(key) {
+  const t = TEMPLATES[key];
+  if (!t) return;
+  fillForm({
+    unit: "m", plot_width: t.plot[0], plot_length: t.plot[1], facing: "north", weather: "hot",
+    floors: t.floors.length, floor_configs: t.floors, has_garden: false, vastu_preference: false,
+    stair_main_location: "inside", stair_terrace_location: t.terrace,
+    stair_shape: "auto", stair_width: 1.22, wall_height: 3,
+    setback_front: 0.305, setback_rear: 0.305, setback_left: 0.305, setback_right: 0.305,
+  });
+  el("designForm").requestSubmit();
+}
+
+el("templates").innerHTML = Object.entries(TEMPLATES).map(([key, t]) =>
+  `<button type="button" data-key="${key}"><b>${t.title}</b><small>${t.plot[0]} × ${t.plot[1]} m plot</small></button>`).join("");
+el("templates").addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (button && !el("generateBtn").disabled) useTemplate(button.dataset.key);
 });
-el("jsonUpload").addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const parsed = JSON.parse(await file.text());
-    renderDesign(parsed);
-    saveDesign(parsed);
-    fillForm(parsed.input);
-    setStatus(`Loaded ${file.name} into table.`, "ok");
-  } catch (err) {
-    setStatus(`Invalid JSON file: ${err.message}`, "err");
-  } finally {
-    e.target.value = "";
-  }
-});
+// Open the collapsed section if a field inside it is invalid.
+el("designForm").addEventListener("invalid", (e) => { const d = e.target.closest("details"); if (d) d.open = true; }, true);
 
 syncUnitLabels();
-syncTerrainControl();
+initTheme();
 addSteppers();
 syncStairControls();
 renderFloorTabs();
@@ -754,10 +664,16 @@ el("panelPlan")?.addEventListener("load", () => {
 switchTab("plan");
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(STORE)); } catch {}
+let ready = Promise.resolve();
 if (saved && saved.summary && saved.summary.unused_setback_area != null && Array.isArray(saved.pillars)) {
   renderDesign(saved);
   fillForm(saved.input);
 } else {
   try { localStorage.removeItem(STORE); } catch {}
-  loadLatestJsonFile();
+  ready = loadSample(); // finish this before a template, so it cannot overwrite the chosen plot
+}
+const wanted = new URLSearchParams(location.search).get("template");
+if (TEMPLATES[wanted]) {
+  history.replaceState(null, "", location.pathname);
+  ready.then(() => useTemplate(wanted));
 }
