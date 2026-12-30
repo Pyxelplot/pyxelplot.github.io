@@ -34,6 +34,7 @@ jobs:
           mkdir _site/3D && cp three/*.html three/*.css three/*.js _site/3D/
           echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="google-site-verification" content="HizVpthQK-JABdzn2Jr1n1mB4XmQU4bb-9tT9vskuAo" /><title>Pyxelplot</title><script>location.replace("/home/"+location.hash)</script></head><body><a href="/home/">Open Pyxelplot</a></body></html>' > _site/index.html
           cp google*.html _site/
+          printf '%s\n' https://pyxelplot.github.io/home/ https://pyxelplot.github.io/map-genre/ > _site/sitemap.txt
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
