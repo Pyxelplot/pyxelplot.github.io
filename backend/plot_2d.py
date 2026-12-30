@@ -13,6 +13,7 @@ Room counts are totals for the whole building.
 import argparse
 import html
 import copy
+import itertools
 import json
 import math
 import shutil
@@ -1341,7 +1342,8 @@ def _cross_corridor_width(U, floor_corr, col_w):
 
 
 def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", ratio=0.5, zoned=False,
-                 all_attached=False, bath_pos="", branch_side=1):
+                 all_attached=False, bath_pos="", branch_side=1,
+                 across=False):
     """Rooms in local coords inside the buffered box [0, U] x [0, V].
     Supports per-floor corridor counts (0, 1, 2, 3), passage-proportioned corridors,
     exterior stair notches, compact car parking (~6 m^2/car), and reclaimed spaces."""
@@ -1516,6 +1518,10 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                         in_spec = stair_geometry(rise_m, stair_w, f_v1 * 0.45, U,
                                                  prefer=inp["stair_shape"], is_exterior=False)
                     merged_open = True
+
+        # put the living room in the other column, so the corridor separates it from the stair
+        if across and in_role and len(cols) == 2 and "living_room" in cols[0] and cols[1]:
+            cols = [cols[1], cols[0]]
 
         if want_garden and not garden_placed:
             gar_ci = next((ci for ci, col in enumerate(cols) if "garage" in col), None)
@@ -3688,6 +3694,66 @@ def difference(a, b):
     return 1 - max(len(x & y), len(x & swapped)) / max(len(x), len(y), 1)
 
 
+def flip_beside_stair(local):
+    """Same layout with the column beside the inside stair flipped front to back, or None.
+    This can bring the living room level with the stair, across the corridor from it."""
+    stairs = [r for r in local if r["type"] == "staircase" and not r.get("is_exterior")]
+    if not stairs:
+        return None
+    u0, u1 = stairs[0]["u0"], stairs[0]["u1"]
+    out = copy.deepcopy(local)
+    column = [r for r in out if r.get("col") is not None and r["type"] != "garage"
+              and (r["u0"] >= u1 - 0.02 or r["u1"] <= u0 + 0.02)]
+    if not any(r["type"] == "living_room" for r in column):
+        return None
+    if len({r["col"] for r in column if r["type"] == "living_room"}) != 1:
+        return None
+    col = next(r["col"] for r in column if r["type"] == "living_room")
+    floors = {r["floor"] for r in column if r["type"] == "living_room"}
+    moved = False
+    for floor in floors:
+        block = [r for r in column if r["floor"] == floor and r["col"] == col]
+        lo, hi = min(r["v0"] for r in block), max(r["v1"] for r in block)
+        left, right = min(r["u0"] for r in block), max(r["u1"] for r in block)
+        # anything else inside the block would be overlapped by the flip
+        if any(r.get("local_rects") for r in block) or any(
+                r["floor"] == floor and r not in block and r["u1"] > left + 0.02 and r["u0"] < right - 0.02
+                and r["v1"] > lo + 0.02 and r["v0"] < hi - 0.02 for r in out):
+            continue
+        for r in block:
+            r["v0"], r["v1"] = lo + hi - r["v1"], lo + hi - r["v0"]
+            r["ext_front"], r["ext_back"] = r.get("ext_back", False), r.get("ext_front", False)
+        moved = True
+    return out if moved else None
+
+
+def living_room_penalty(design, unit):
+    """Ranking cost for the living room's neighbours, floor by floor (distances in metres):
+    an inside stair should be close to it without sharing a wall, a balcony close to it."""
+    k = FT_TO_M if unit == "ft" else 1.0
+
+    def relation(a, b):
+        gap, wall = math.inf, False
+        for p in a.get("rects") or [a]:
+            for q in b.get("rects") or [b]:
+                dx = max(q["x"] - p["x"] - p["width"], p["x"] - q["x"] - q["width"]) * k
+                dy = max(q["y"] - p["y"] - p["height"], p["y"] - q["y"] - q["height"]) * k
+                gap = min(gap, math.hypot(max(dx, 0.0), max(dy, 0.0)))
+                wall = wall or (max(dx, dy) < 0.05 and min(dx, dy) < -0.3)
+        return gap, wall
+
+    cost = 0.0
+    for living in (r for r in design["rooms"] if r["type"] == "living_room"):
+        for r in (r for r in design["rooms"] if r["floor"] == living["floor"]):
+            if r["type"] == "staircase" and not r.get("is_exterior"):
+                gap, wall = relation(r, living)
+                cost += 24.0 if wall else min(40.0, 10.0 * max(0.0, gap - 1.6))
+            elif r["type"] == "balcony":
+                gap, _ = relation(r, living)
+                cost += min(15.0, 5.0 * max(0.0, gap - 1.2))
+    return cost
+
+
 def ranked_designs(inp, all_attached=False):
     """All distinct designs, best first. Honors per-floor corridor counts strictly and
     explores trimmed / partial / front-living corridor patterns alongside classic layouts."""
@@ -3730,16 +3796,20 @@ def ranked_designs(inp, all_attached=False):
             plans.append(("No corridor, front living room", "openhall", 0.5, False, "full", 0))
 
     pool, flags, built = [], (False, True), set()
+    inside_stair = ((inp["floors"] > 1 and inp["stair_main_location"] == "inside")
+                    or inp["stair_terrace_location"] == "inside")
     for name, plan, ratio, zoned, trim_mode, bside in plans:
         for mirror in flags:
             for a in flags:
                 for b in flags:
-                    for last in ("", "mid", "last"):
+                    for last, across in itertools.product(("", "mid", "last"), flags if inside_stair else (False,)):
                         local, tight = layout_local(inp, U, V, mirror, a, b, plan, ratio, zoned, all_attached, last,
-                                                    branch_side=bside)
+                                                    branch_side=bside, across=across)
                         if plan.endswith("hall") and any(r["v1"] <= r["v0"] for r in local):
                             continue
-                        for local in filter(None, (local, stair_to_front(local))):
+                        variants = [v for v in (local, stair_to_front(local)) if v]
+                        variants += [w for w in map(flip_beside_stair, variants) if w]
+                        for local in variants:
                             key = (tight, trim_mode, frozenset(
                                 (r["floor"], r["type"], round(r["u0"], 2), round(r["u1"], 2),
                                  round(r["v0"], 2), round(r["v1"], 2), bool(r.get("open"))) for r in local))
@@ -3748,6 +3818,7 @@ def ranked_designs(inp, all_attached=False):
                             built.add(key)
                             design = build_design(inp, box, U, V, copy.deepcopy(local), tight, trim_mode=trim_mode)
                             design["name"] = name
+                            design["rank"] -= living_room_penalty(design, inp["unit"])
                             sig = {(r["floor"], r["type"], r["col"], round(r["v0"] / (1.0 if r["col"] is not None else 9)))
                                    for r in local if r["type"] not in ("corridor", "staircase")}
                             design["sig"] = (f"{plan}:{trim_mode}:{bside}", sig)
