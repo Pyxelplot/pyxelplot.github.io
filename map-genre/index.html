@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="./guard.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pyxelplot planner</title>
+  <script>try{var t=localStorage.getItem("pyxelplot:theme")}catch(e){}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");</script>
+  <link rel="icon" type="image/png" href="./logo.png?v=9" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/home/"><img src="./logo.png?v=9" alt="" /><span>Pyxelplot</span></a>
+    <div class="topbar-actions">
+      <span id="backendStatus" class="status-pill">Connecting…</span>
+      <a class="btn btn-quiet" href="/home/#help">Help</a>
+      <button type="button" id="themeToggleBtn" class="btn btn-quiet">Dark mode</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel inputs">
+      <form id="designForm">
+        <section>
+          <h2>Start from a sample</h2>
+          <div id="templates" class="templates"></div>
+        </section>
+
+        <section>
+          <h2>Plot</h2>
+          <div class="grid-3">
+            <label><span>Width (<span class="unit-label">m</span>)</span>
+              <input type="number" id="plot_width" step="0.5" min="3" value="12" required />
+            </label>
+            <label><span>Length (<span class="unit-label">m</span>)</span>
+              <input type="number" id="plot_length" step="0.5" min="3" value="15" required />
+            </label>
+            <label><span>Unit</span>
+              <select id="unit"><option value="m" selected>Metres</option><option value="ft">Feet</option></select>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label><span>Road side faces</span>
+              <select id="facing"><option value="north" selected>North</option><option value="south">South</option><option value="east">East</option><option value="west">West</option></select>
+            </label>
+            <label><span>Weather</span>
+              <select id="weather"><option value="hot" selected>Hot</option><option value="humid">Humid</option><option value="cold">Cold</option><option value="rainy">Rainy</option></select>
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h2>Rooms</h2>
+          <div class="floor-bar">
+            <label class="floors-count"><span>Floors</span>
+              <input type="number" id="floors" min="1" max="5" value="1" required />
+            </label>
+            <div id="floorTabs" class="floor-tabs" role="tablist" aria-label="Floor to edit"></div>
+          </div>
+          <h3 id="activeFloorTitle">Ground floor</h3>
+          <div class="rooms-grid">
+            <label><span>Bedrooms</span><input type="number" id="bedrooms" min="0" max="12" value="3" /></label>
+            <label><span>Bathrooms</span><input type="number" id="bathrooms" min="0" max="10" value="2" /></label>
+            <label><span>Living rooms</span><input type="number" id="living_rooms" min="0" max="4" value="1" /></label>
+            <label><span>Kitchens</span><input type="number" id="kitchens" min="0" max="3" value="1" /></label>
+            <label><span>Dining rooms</span><input type="number" id="dining_rooms" min="0" max="3" value="1" /></label>
+            <label><span>Balconies</span><input type="number" id="balconies" min="0" max="4" value="1" /></label>
+            <label><span>Study rooms</span><input type="number" id="study_rooms" min="0" max="3" value="0" /></label>
+            <label><span>Store rooms</span><input type="number" id="store_rooms" min="0" max="3" value="0" /></label>
+            <label id="parkingLabel"><span>Cars to park</span><input type="number" id="cars_to_park" min="0" max="4" value="1" /></label>
+            <label><span>Corridors</span><input type="number" id="corridors" min="0" max="3" value="1" /></label>
+          </div>
+          <p id="floorTotals" class="hint"></p>
+          <label class="check"><input type="checkbox" id="has_garden" /> Add a garden next to parking</label>
+          <label class="check"><input type="checkbox" id="vastu_preference" /> Prefer Vastu placement (kitchen south-east, main bedroom south-west)</label>
+        </section>
+
+        <details>
+          <summary>Stairs and setbacks</summary>
+          <div class="grid-2">
+            <label><span>Stairs between floors</span>
+              <select id="stair_main_location" disabled><option value="inside" selected>Inside the house</option><option value="outside">Outside the house</option></select>
+            </label>
+            <label><span>Stairs to terrace</span>
+              <select id="stair_terrace_location"><option value="outside" selected>Outside the house</option><option value="inside">Inside the house</option><option value="none">No terrace stairs</option></select>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label><span>Stair width (<span class="unit-label">m</span>)</span>
+              <input type="number" id="stair_width" step="0.05" min="0.9" value="1.22" />
+            </label>
+            <label><span>Stair shape</span>
+              <select id="stair_shape"><option value="auto" selected>Choose for me</option><option value="straight">Straight</option><option value="u_shape">U-shaped</option><option value="l_shape">L-shaped</option></select>
+            </label>
+          </div>
+          <p id="stairHint" class="hint"></p>
+          <p class="hint">Setbacks are the open strip left on each side of the plot, in <span class="unit-label">m</span>.</p>
+          <div class="grid-2">
+            <label><span>Front</span><input type="number" id="setback_front" step="any" min="0" value="0.305" /></label>
+            <label><span>Rear</span><input type="number" id="setback_rear" step="any" min="0" value="0.305" /></label>
+            <label><span>Left</span><input type="number" id="setback_left" step="any" min="0" value="0.305" /></label>
+            <label><span>Right</span><input type="number" id="setback_right" step="any" min="0" value="0.305" /></label>
+          </div>
+          <label><span>Floor height (<span class="unit-label">m</span>)</span><input type="number" id="wall_height" step="0.1" min="2.4" value="3.0" /></label>
+        </details>
+
+        <div class="submit-bar">
+          <button type="submit" id="generateBtn" class="btn btn-primary">Generate floor plan</button>
+          <p id="statusMessage" class="status-msg" role="status"></p>
+        </div>
+      </form>
+    </aside>
+
+    <section class="stage" id="stage">
+      <div class="stage-head">
+        <div class="segmented" role="tablist">
+          <button type="button" id="tabPlan" class="active">Plan</button>
+          <button type="button" id="tabTable">Room sizes</button>
+        </div>
+        <div class="stage-actions"><a class="btn" href="/3D/">3D view</a><a class="btn btn-quiet" href="./plot2d.html?v=11">Open full screen</a></div>
+      </div>
+
+      <iframe id="panelPlan" src="./plot2d.html?embed=1&amp;v=11" title="Floor plan"></iframe>
+
+      <div id="panelTable" class="panel table-panel hidden">
+        <div class="table-head">
+          <label class="inline"><span>Floor</span> <select id="floorFilter"><option value="all">All floors</option></select></label>
+          <span id="roomCountBadge" class="hint"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Room</th><th>Floor</th><th>Size</th><th>Area</th><th>Doors</th><th>Windows</th></tr></thead>
+            <tbody id="roomsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <h2 class="designs-title">Designs for your plot</h2>
+      <div id="optionBar" class="option-bar"></div>
+      <button type="button" id="moreBtn" class="btn hidden">Show 2 more designs</button>
+    </section>
+
+    <aside class="panel details">
+      <h2>This design</h2>
+      <dl id="summaryGrid"></dl>
+      <div id="warningBox" class="warning-box hidden"></div>
+      <h3>Good to know</h3>
+      <ul id="climateList"></ul>
+    </aside>
+  </main>
+
+  <script src="./app.js?v=9"></script>
+  <script src="./loader.js?v=1"></script>
+</body>
+</html>
