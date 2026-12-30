@@ -142,9 +142,12 @@ class Handler(BaseHTTPRequestHandler):
     def _auth(self, path):
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 <= length <= 4096:
+            if not 0 <= length <= (16384 if path == "/feedback" else 4096):
                 raise ValueError("Request too large.")
             data = json.loads(self.rfile.read(length) or "{}")
+            if path == "/feedback":
+                auth.feedback(data)
+                return self._send_json(200, {"sent": True})
             if path == "/auth/logout":
                 auth.logout(self._token())
                 return self._send_json(200, {})
@@ -161,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        if path.startswith("/auth/"):
+        if path.startswith("/auth/") or path == "/feedback":
             return self._auth(path)
         if path != "/generate":
             self._send_json(404, {"error": "Not found"})
