@@ -95,6 +95,10 @@ ROOM_BED_RATIO = {
 DEFAULT_REF_BEDROOM_AREA_M2 = 12.0
 
 # Per-floor integer room count limits: field -> (default_f1, default_upper, min, max)
+CORRIDOR_MIN_WIDTH_M = 0.85
+CORRIDOR_MAX_WIDTH_M = 1.35
+CORRIDOR_MIN_LENGTH_M = 1.5
+CORRIDOR_MIN_ASPECT = 1.35
 FLOOR_ROOM_SPECS = {
     "bedrooms":       (3, 2, 0, 12),
     "bathrooms":      (2, 1, 0, 10),
@@ -105,6 +109,7 @@ FLOOR_ROOM_SPECS = {
     "study_rooms":    (0, 0, 0, 3),
     "store_rooms":    (0, 0, 0, 3),
     "parking_spaces": (1, 0, 0, 4),
+    "corridors":      (1, 1, 0, 3),
 }
 
 # form id: (default, min, max)   (lengths: defaults, mins, and maxes are in metres)
@@ -114,7 +119,7 @@ NUMBERS = {
     "bedrooms": (3, 0, 30), "bathrooms": (2, 0, 25), "floors": (1, 1, 5),
     "living_rooms": (1, 0, 12), "kitchens": (1, 0, 10), "parking_spaces": (1, 0, 4),
     "dining_rooms": (1, 0, 10), "balconies": (1, 0, 16),
-    "study_rooms": (0, 0, 10), "store_rooms": (0, 0, 10),
+    "study_rooms": (0, 0, 10), "store_rooms": (0, 0, 10), "corridors": (1, 0, 15),
     "setback_front": (DEFAULT_BUFFER_M, 0, None), "setback_rear": (DEFAULT_BUFFER_M, 0, None),
     "setback_left": (DEFAULT_BUFFER_M, 0, None), "setback_right": (DEFAULT_BUFFER_M, 0, None),
     "wall_height": (3.0, 2.4, None),
@@ -122,7 +127,7 @@ NUMBERS = {
 }
 INTEGERS = {
     "bedrooms", "bathrooms", "floors", "living_rooms", "kitchens", "parking_spaces",
-    "dining_rooms", "balconies", "study_rooms", "store_rooms",
+    "dining_rooms", "balconies", "study_rooms", "store_rooms", "corridors",
 }
 LENGTHS = {"plot_width", "plot_length", "setback_front", "setback_rear",
            "setback_left", "setback_right", "wall_height", "stair_width"}
@@ -185,12 +190,25 @@ def _int_val(val, default, lo, hi, label):
     return int(v)
 
 
-def _legacy_to_floor_configs(out):
+def _legacy_to_floor_configs(out, corridors_explicit=False):
     """Distribute aggregate totals into per-floor configs when floor_configs is not supplied."""
     n = out["floors"]
+    k = FT_TO_M if out["unit"] == "ft" else 1.0
+    small_plot = (out["plot_width"] * k <= NO_CORRIDOR_MAX_WIDTH_M + 0.01
+                  and out["plot_length"] * k <= NO_CORRIDOR_MAX_LENGTH_M + 0.01)
+    if corridors_explicit:
+        base_c, rem_c = divmod(min(out["corridors"], 3 * n), n)
+        floor_corrs = [min(3, base_c + (1 if f < rem_c else 0)) for f in range(n)]
+    elif out.get("corridor_preference") == "no":
+        floor_corrs = [0] * n
+    elif out.get("corridor_preference") == "auto" and small_plot:
+        floor_corrs = [0] * n
+    else:
+        floor_corrs = [1] * n
     cfgs = [
         {"floor": f + 1, "bedrooms": 0, "bathrooms": 0, "living_rooms": 0, "kitchens": 0,
-         "dining_rooms": 0, "balconies": 0, "study_rooms": 0, "store_rooms": 0, "parking_spaces": 0}
+         "dining_rooms": 0, "balconies": 0, "study_rooms": 0, "store_rooms": 0,
+         "parking_spaces": 0, "corridors": floor_corrs[f]}
         for f in range(n)
     ]
     cfgs[0]["parking_spaces"] = out["parking_spaces"]
@@ -281,6 +299,11 @@ def read_inputs(raw):
     for key, default in CHECKS.items():
         out[key] = _bool_val(raw.get(key), default)
 
+    corridors_explicit = raw.get("corridors") not in (None, "")
+    k_in = FT_TO_M if out["unit"] == "ft" else 1.0
+    small_in = (out["plot_width"] * k_in <= NO_CORRIDOR_MAX_WIDTH_M + 0.01
+                and out["plot_length"] * k_in <= NO_CORRIDOR_MAX_LENGTH_M + 0.01)
+
     if isinstance(raw_fcs, list) and len(raw_fcs) > 0:
         cfgs = []
         for idx in range(out["floors"]):
@@ -294,6 +317,11 @@ def read_inputs(raw):
                     fc[fkey] = _int_val(src_fc["cars_to_park"], 0, lo, hi, f"Floor {idx + 1} cars_to_park")
                 elif fkey in src_fc and src_fc[fkey] not in (None, ""):
                     fc[fkey] = _int_val(src_fc[fkey], 0, lo, hi, f"Floor {idx + 1} {fkey}")
+                elif fkey == "corridors":
+                    if out["corridor_preference"] == "no" or (out["corridor_preference"] == "auto" and small_in):
+                        fc[fkey] = 0
+                    else:
+                        fc[fkey] = d_f1 if idx == 0 else d_up
                 elif fkey == "dining_rooms" and "dining_room" in src_fc:
                     fc[fkey] = 1 if _bool_val(src_fc["dining_room"], False) else 0
                 elif fkey == "balconies" and "has_balcony" in src_fc:
@@ -307,8 +335,10 @@ def read_inputs(raw):
         for fkey in FLOOR_ROOM_SPECS:
             out[fkey] = sum(fc[fkey] for fc in cfgs)
     else:
-        out["floor_configs"] = _legacy_to_floor_configs(out)
+        out["floor_configs"] = _legacy_to_floor_configs(out, corridors_explicit=corridors_explicit)
+        out["corridors"] = sum(fc["corridors"] for fc in out["floor_configs"])
 
+    out["corridor_preference"] = "no" if out["corridors"] == 0 else "yes"
     out["cars_to_park"] = out["parking_spaces"]
     for fc in out["floor_configs"]:
         fc["cars_to_park"] = fc["parking_spaces"]
@@ -316,8 +346,9 @@ def read_inputs(raw):
     out["has_balcony"] = out["balconies"] > 0
     out["study_room"] = out["study_rooms"] > 0
 
+    room_only_keys = [k for k in FLOOR_ROOM_SPECS if k != "corridors"]
     for fc in out["floor_configs"]:
-        f_total = sum(fc[k] for k in FLOOR_ROOM_SPECS) + (1 if (fc["floor"] == 1 and out["has_garden"]) else 0)
+        f_total = sum(fc[k] for k in room_only_keys) + (1 if (fc["floor"] == 1 and out["has_garden"]) else 0)
         if f_total == 0:
             raise ValueError(f"Floor {fc['floor']} has no rooms selected. Add at least one room to every floor.")
 
@@ -1178,10 +1209,12 @@ def reclaim_unused_spaces(rooms, U, V, extra_spares=()):
         if hug_right and not hug_left:
             r["u0"] = old_u1 - req_w
             r["ext_left"] = (r["u0"] < 1e-6)
+            r["corridor_side"] = "right"
             spare = (old_u0, r["u0"], r["v0"], r["v1"])
         elif hug_left and not hug_right:
             r["u1"] = old_u0 + req_w
             r["ext_right"] = (abs(r["u1"] - U) < 1e-6)
+            r["corridor_side"] = "left"
             spare = (r["u1"], old_u1, r["v0"], r["v1"])
         elif old_u0 < 1e-6:
             r["u1"] = old_u0 + req_w
@@ -1299,17 +1332,24 @@ def reclaim_unused_spaces(rooms, U, V, extra_spares=()):
                     merge_spare_into_room(any_adj[0], sp)
     return rooms
 
+def _cross_corridor_width(U, floor_corr, col_w):
+    """Choose passage width (m) for a horizontal cross-corridor so it is never squarish."""
+    w = min(1.1, max(0.9, floor_corr * 0.92))
+    if col_w > 0.1 and col_w / w < 1.55:
+        w = max(CORRIDOR_MIN_WIDTH_M, col_w / 1.65)
+    return min(CORRIDOR_MAX_WIDTH_M, max(CORRIDOR_MIN_WIDTH_M, round(w, 3)))
+
+
 def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", ratio=0.5, zoned=False,
-                 all_attached=False, bath_pos=""):
+                 all_attached=False, bath_pos="", branch_side=1):
     """Rooms in local coords inside the buffered box [0, U] x [0, V].
-    Exterior stairs carve only their exact notch, compact car parking uses ~6 m^2/car,
-    and inner staircase / parking leftover strips are reclaimed into L-shaped rooms."""
+    Supports per-floor corridor counts (0, 1, 2, 3), passage-proportioned corridors,
+    exterior stair notches, compact car parking (~6 m^2/car), and reclaimed spaces."""
     k = FT_TO_M if inp["unit"] == "ft" else 1.0
     rise_m = inp["wall_height"] * k
     stair_w = inp["stair_width"] * k
     ref_bed_est = estimate_ref_bedroom_area(inp, U, V)
     cars_f1 = inp["floor_configs"][0]["parking_spaces"]
-    corr_pref = inp.get("corridor_preference", "auto")
 
     floors = program(inp, all_attached)
     n_floors = len(floors)
@@ -1356,13 +1396,16 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
             and not any(t in ("bedroom", "master_bedroom", "suite_bed", "suite_master", "kitchen", "dining", "study") for t in types)
         )
 
-        floor_corr = min(1.2, max(0.9, U * 0.12), U * 0.3)
-        if plan.startswith("open"):
+        n_corrs = int(inp["floor_configs"][fi].get("corridors", 1))
+        floor_is_open = (n_corrs == 0)
+        floor_corr = min(1.2, max(0.9, U * 0.12), U * 0.28)
+        if floor_is_open or plan.startswith("open"):
+            floor_is_open = True
             floor_corr = 0.0
             left = U * ratio if U >= 4.2 else U
             spans = [(0.0, left), (left, U)] if U >= 4.2 else [(0.0, U)]
             hall = (left, left)
-        elif plan != "side":
+        elif plan != "side" and (U - floor_corr) * min(ratio, 1 - ratio) >= 2.0:
             left = (U - floor_corr) * ratio
             spans, hall = [(0.0, left), (left + floor_corr, U)], (left, left + floor_corr)
         else:
@@ -1426,11 +1469,16 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                                     "ext_front": True, "ext_back": False})
                 liv_u0 = g_u1
                 garden_placed = True
-            floor_items.append({"type": "living_room", "floor": 1,
-                                "u0": liv_u0, "u1": U,
-                                "v0": 0.0, "v1": start, "col": None, "hall": hall,
-                                "ext_left": (not has_gar and not garden_placed), "ext_right": True,
-                                "ext_front": True, "ext_back": False})
+            liv_item = {"type": "living_room", "floor": 1,
+                        "u0": liv_u0, "u1": U,
+                        "v0": 0.0, "v1": start, "col": None,
+                        "ext_left": (not has_gar and not garden_placed), "ext_right": True,
+                        "ext_front": True, "ext_back": False}
+            if floor_corr > 0:
+                liv_item["hall"] = hall
+            else:
+                liv_item["open"] = True
+            floor_items.append(liv_item)
 
         porch_garden_col = None
         if want_garden and not garden_placed:
@@ -1447,8 +1495,17 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
         merged_open = False
         if n_cols == 2 and (not cols[0] or not cols[1]):
             merged_types = cols[0] + cols[1]
-            if corr_pref == "yes" and len(merged_types) >= 2:
-                cols = [[merged_types[0]], merged_types[1:]]
+            if n_corrs >= 1:
+                if len(merged_types) >= 2:
+                    cols = [[merged_types[0]], merged_types[1:]]
+                else:
+                    cols = [merged_types]
+                    spans = [(0.0, U - floor_corr)]
+                    hall = (U - floor_corr, U)
+                    if in_role:
+                        in_spec = stair_geometry(rise_m, stair_w, f_v1 * 0.45, U - floor_corr,
+                                                 prefer=inp["stair_shape"], is_exterior=False)
+                        stair_d = min(in_spec["footprint_d_m"], f_v1 * 0.45)
             else:
                 rem_depth = f_v1 - start - stair_d
                 if not in_role or rem_depth >= sum(ROOMS[t][2] for t in merged_types) - 1e-6:
@@ -1458,7 +1515,7 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                     if in_role:
                         in_spec = stair_geometry(rise_m, stair_w, f_v1 * 0.45, U,
                                                  prefer=inp["stair_shape"], is_exterior=False)
-                    merged_open = not plan.startswith("open")
+                    merged_open = True
 
         if want_garden and not garden_placed:
             gar_ci = next((ci for ci, col in enumerate(cols) if "garage" in col), None)
@@ -1613,6 +1670,34 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
         has_corr_back = any(bo[0] == "corr_back" for bo in bal_overrides)
         has_corr_front = any(bo[0] == "corr_front" for bo in bal_overrides)
 
+        extra_corrs_needed = max(0, n_corrs - 1) if floor_corr > 0 else 0
+        col_branch_counts = [0] * len(cols)
+        if extra_corrs_needed > 0:
+            if len(cols) == 1:
+                col_branch_counts[0] = extra_corrs_needed
+            else:
+                def col_cap(ci_):
+                    u0_, u1_ = spans[ci_]
+                    eff_w_ = (u1_ - sw) if (ci_ == 0 and has_ext) else (u1_ - u0_)
+                    c_top_ = (V - sw) if (has_ext and ext_mode == "l_shape" and u0_ < leg2_u1 - 1e-6) else V
+                    avail_d_ = c_top_ - (stair_d if ci_ == 0 else 0.0) - start
+                    return (eff_w_ >= 1.45 and avail_d_ >= 2.2), eff_w_, avail_d_
+
+                pref_order = [branch_side % 2, 1 - (branch_side % 2)]
+                for _ in range(extra_corrs_needed):
+                    pick = min(
+                        pref_order,
+                        key=lambda ci_: (
+                            0 if col_cap(ci_)[0] else 1,
+                            col_branch_counts[ci_],
+                            0 if (ci_ == 1 or not has_ext) else 1,
+                            -round(col_cap(ci_)[2], 2),
+                            pref_order.index(ci_),
+                        ),
+                    )
+                    col_branch_counts[pick] += 1
+
+        cross_corridors = []
         for ci, col in enumerate(cols):
             def order(t):
                 if t == "balcony_front":
@@ -1635,7 +1720,110 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                 eff_span_w = (u1 - (sw if (ci == 0 and has_ext and ext_mode != "l_shape") else u0))
                 gar_w_hint = max(2.0, eff_span_w - 1.65)
 
-            if ci == 0 and has_ext and u1 - sw >= 1.8:
+            n_br = col_branch_counts[ci]
+            if n_br > 0 and v_end - start >= 1.8:
+                eff_u0_min = sw if (ci == 0 and has_ext) else u0
+                cw = _cross_corridor_width(U, floor_corr, u1 - eff_u0_min)
+                max_cw_total = max(0.85 * n_br, (v_end - start) * 0.32)
+                if cw * n_br > max_cw_total:
+                    cw = max(CORRIDOR_MIN_WIDTH_M, round(max_cw_total / n_br, 3))
+
+                groups = []
+                if n_br == 1:
+                    if len(col) >= 2:
+                        split_k = max(1, min(len(col) - 1, len(col) // 2))
+                        groups = [col[:split_k], col[split_k:]]
+                    elif len(col) == 1:
+                        groups = [col[:1], []] if col[0] in ("balcony_front", "garage") else [[], col[:1]]
+                    else:
+                        groups = [[], []]
+                else:
+                    if len(col) >= 3:
+                        k1 = max(1, len(col) // 3)
+                        k2 = max(k1 + 1, (2 * len(col)) // 3)
+                        groups = [col[:k1], col[k1:k2], col[k2:]]
+                    elif len(col) == 2:
+                        if col[0] in ("balcony_front", "garage"):
+                            groups = [[col[0]], [col[1]], []]
+                        elif col[-1] == "balcony_back":
+                            groups = [[], [col[0]], [col[1]]]
+                        else:
+                            groups = [[col[0]], [], [col[1]]]
+                    elif len(col) == 1:
+                        groups = [[col[0]], [], []] if col[0] in ("balcony_front", "garage") else [[], [], [col[0]]]
+                    else:
+                        groups = [[], [], []]
+
+                avail_room_d = max(0.5, (v_end - start) - n_br * cw)
+                non_empty = [gi for gi, g in enumerate(groups) if g]
+                grp_mins = []
+                for g in groups:
+                    gm = sum(
+                        _garage_target_depth(floor_cars, gar_w_hint or (u1 - u0))
+                        if t == "garage" else ROOMS["balcony" if t.startswith("balcony_") else t][2]
+                        for t in g
+                    )
+                    grp_mins.append(gm)
+                tot_gm = sum(grp_mins)
+                grp_depths = [0.0] * len(groups)
+                if tot_gm > 1e-6:
+                    for gi in non_empty:
+                        grp_depths[gi] = avail_room_d * (grp_mins[gi] / tot_gm)
+
+                placed_u, squeezed = [], False
+                cur_v = start
+                for gi, g in enumerate(groups):
+                    gd = grp_depths[gi]
+                    if g and gd > 1e-6:
+                        gv0, gv1 = cur_v, cur_v + gd
+                        if ci == 0 and has_ext and u1 - sw >= 1.8:
+                            if ext_mode == "l_shape":
+                                pu, sq = stack_around_notch(
+                                    g, gv0, gv1, u0, u1, sw, leg1_v0, notch_at="back",
+                                    ref_bed_area=ref_bed_est, standalone_hall=standalone_hall, cars=floor_cars, gar_w_hint=gar_w_hint
+                                )
+                            else:
+                                pu, sq = stack_around_notch(
+                                    g, gv0, gv1, u0, u1, sw, ext_fd, notch_at="front",
+                                    ref_bed_area=ref_bed_est, standalone_hall=standalone_hall, cars=floor_cars, gar_w_hint=gar_w_hint
+                                )
+                        else:
+                            eff_u0_ = sw if (ci == 0 and has_ext) else u0
+                            pl_, sq = stack(g, gd, col_width=(u1 - eff_u0_),
+                                            ref_bed_area=ref_bed_est, standalone_hall=standalone_hall, cars=floor_cars, gar_w_hint=gar_w_hint)
+                            pu = [(t, eff_u0_, u1, a + gv0, b + gv0) for t, a, b in pl_]
+                        placed_u.extend(pu)
+                        squeezed |= sq
+                        cur_v = gv1
+                    if gi < n_br:
+                        cv0, cv1 = cur_v, cur_v + cw
+                        cu0 = u0
+                        if ci == 0 and has_ext:
+                            if ext_mode == "l_shape":
+                                if cv1 > leg1_v0 + 1e-6:
+                                    cu0 = sw
+                            else:
+                                if cv0 < ext_fd - 1e-6:
+                                    cu0 = sw
+                        if (u1 - cu0) / max(cw, 0.1) < CORRIDOR_MIN_ASPECT + 0.05 and (u1 - cu0) >= 1.25:
+                            cw_adj = max(CORRIDOR_MIN_WIDTH_M, round((u1 - cu0) / (CORRIDOR_MIN_ASPECT + 0.15), 3))
+                            if cw_adj < cw:
+                                cv1 = cv0 + cw_adj
+                        cross_corridors.append({
+                            "type": "corridor", "floor": fi + 1,
+                            "u0": cu0, "u1": u1, "v0": cv0, "v1": cv1, "col": None,
+                            "is_branch": True, "branch_col": ci,
+                            "ext_left": (abs(cu0) < 1e-6),
+                            "ext_right": (abs(u1 - U) < 1e-6),
+                            "ext_front": (abs(cv0) < 1e-6),
+                            "ext_back": (abs(cv1 - V) < 1e-6),
+                        })
+                        cur_v = cv1
+                if placed_u and v_end - cur_v > 1e-4:
+                    t_, lu0_, lu1_, lv0_, lv1_ = placed_u[-1]
+                    if abs(lv1_ - cur_v) < 1e-3:
+                        placed_u[-1] = (t_, lu0_, lu1_, lv0_, v_end)
+            elif ci == 0 and has_ext and u1 - sw >= 1.8:
                 if ext_mode == "l_shape":
                     placed_u, squeezed = stack_around_notch(
                         col, start, v_end, u0, u1, sw, leg1_v0, notch_at="back",
@@ -1687,7 +1875,7 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                             "ext_front": True,
                             "ext_back": (abs(v1 - col_top) < 1e-6),
                         }
-                        if merged_open or plan.startswith("open"):
+                        if merged_open or floor_is_open or plan.startswith("open"):
                             gd_item["open"] = True
                         floor_items.append(gd_item)
                         ru0, ru1 = g_u0, g_u1
@@ -1721,7 +1909,7 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                     d["door_v_max"] = corr_top
                 if has_corr_front and v0 < corr_v0 - 1e-6:
                     d["door_v_min"] = corr_v0
-                if merged_open or plan.startswith("open"):
+                if merged_open or floor_is_open or plan.startswith("open"):
                     d["open"] = True
                 floor_items.append(d)
 
@@ -1740,7 +1928,7 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                 st["ext_back"] = True
                 if has_corr_back and col_top > corr_top + 1e-6:
                     st["door_v_max"] = corr_top
-                if merged_open or plan.startswith("open"):
+                if merged_open or floor_is_open or plan.startswith("open"):
                     st["open"] = True
                 floor_items.append(st)
 
@@ -1762,18 +1950,18 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
             elif bkind == "rear_right_notch":
                 bal_d["corridor_side"] = "front"
                 bal_d["via"] = "bedroom"
-                if merged_open or plan.startswith("open"):
+                if merged_open or floor_is_open or plan.startswith("open"):
                     bal_d["open"] = True
             elif bkind == "stair_corner":
                 bal_d["open"] = True
             elif bkind == "front_hall_corner":
                 bal_d["corridor_side"] = "left"
                 bal_d["via"] = "living_room"
-                if merged_open or plan.startswith("open"):
+                if merged_open or floor_is_open or plan.startswith("open"):
                     bal_d["open"] = True
             elif bkind == "front_garage_corner":
                 bal_d["corridor_side"] = "back"
-                if merged_open or plan.startswith("open"):
+                if merged_open or floor_is_open or plan.startswith("open"):
                     bal_d["open"] = True
             floor_items.append(bal_d)
 
@@ -1781,11 +1969,13 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
             floor_items.append({
                 "type": "corridor", "floor": fi + 1,
                 "u0": hall[0], "u1": hall[1], "v0": corr_v0, "v1": corr_top, "col": None,
+                "is_spine": True,
                 "ext_left": (abs(hall[0]) < 1e-6),
                 "ext_right": (abs(hall[1] - U) < 1e-6),
                 "ext_front": (abs(corr_v0) < 1e-6),
                 "ext_back": (abs(corr_top - V) < 1e-6),
             })
+            floor_items.extend(cross_corridors)
 
         if has_ext:
             spec = ext_plan["spec"]
@@ -1795,7 +1985,7 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                     location="outside", role=ext_role, spec=spec,
                     in_setback=False, exterior_side="left", stair_leg=1,
                 )
-                if merged_open or plan.startswith("open"):
+                if merged_open or floor_is_open or plan.startswith("open"):
                     st1["open"] = True
                 floor_items.append(st1)
                 if leg2_u1 > sw + 1e-6:
@@ -1804,7 +1994,7 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                         location="outside", role=ext_role, spec=spec,
                         in_setback=False, exterior_side="left", stair_leg=2,
                     )
-                    if merged_open or plan.startswith("open"):
+                    if merged_open or floor_is_open or plan.startswith("open"):
                         st2["open"] = True
                     floor_items.append(st2)
             else:
@@ -1813,7 +2003,7 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                     location="outside", role=ext_role, spec=spec,
                     in_setback=False, exterior_side="left",
                 )
-                if merged_open or plan.startswith("open"):
+                if merged_open or floor_is_open or plan.startswith("open"):
                     st_out["open"] = True
                 floor_items.append(st_out)
             tight |= not spec["fits"]
@@ -1859,7 +2049,7 @@ def add_stair_lobbies(rooms):
             r["v0"], r["ext_front"] = LOBBY_M, False
         rooms.append({"type": "corridor", "floor": st["floor"], "u0": st["u1"], "u1": hall["u0"],
                       "v0": 0.0, "v1": LOBBY_M, "col": None, "ext_left": False, "ext_right": False,
-                      "ext_front": True, "ext_back": False})
+                      "ext_front": True, "ext_back": False, "lobby": True})
 
 
 # ---------------------------------------------------------------- structural pillars & clearance
@@ -2245,7 +2435,7 @@ def plan_doors(local, pillars_local, U, V):
             # one main entrance, preferably a front door into the living room or corridor
             order = {"living_room": 0, "corridor": 1, "dining": 2, "staircase": 3, "kitchen": 6}
             entries = sorted(((r["v0"] > 0.02) * 10 + order.get(r["type"], 9), i, n, r, seg)
-                             for i, r in enumerate(rooms) if r["type"] in order
+                             for i, r in enumerate(rooms) if r["type"] in order and not r.get("is_branch")
                              for n, seg in enumerate(outside_walls(r)))
             for *_, r, seg in entries:
                 if place(r, None, seg, 1.1, main=True):
@@ -2266,7 +2456,23 @@ def plan_doors(local, pillars_local, U, V):
         waiting = [r for r in rooms if r not in done]
         level = 0
         refused = set()
+
+        def open_junctions():
+            """Corridors that meet are one walking space: joined with no door."""
+            grew = True
+            while grew:
+                grew = False
+                for child in [r for r in waiting if r["type"] == "corridor"]:
+                    if any(p["type"] == "corridor" and _shared_walls(p, child, 0.5) for p in done):
+                        child["to"], child["through"] = "corridor", False
+                        waiting.remove(child)
+                        done.append(child)
+                        grew = True
+
         while waiting:
+            open_junctions()
+            if not waiting:
+                break
             options = []
             for i, child in enumerate(waiting):
                 width = 0.75 if child["type"] in ("bathroom", "store", "dressing") else 0.9
@@ -2522,6 +2728,8 @@ def openings(r, inp, U, V, k, floor_pillars=(), extra_openings=()):
         for side, edge in (("left", r.get("ext_left", False)), ("right", r.get("ext_right", False))):
             if edge:
                 add("window", side, 1.8, min(1.2, wall_h - 0.9), 0.9, prefer="center")
+        if r.get("ext_front", v0 < 1e-6) and (u1 - u0) >= 3.6:
+            add("window", "front", 1.5, min(1.2, wall_h - 0.9), 0.9, prefer="center")
         return out
 
     if t == "balcony":
@@ -2581,10 +2789,15 @@ def facing_conflicts(local):
     return count
 
 
-def merge_extra_stores(local, inp):
-    """Only keep the store rooms that were asked for; join any other into a neighbour."""
-    rank = ("dressing", "living_room", "dining", "study", "kitchen", "bedroom", "master_bedroom", "corridor", "bathroom")
+def merge_extra_stores(local, inp, U=None, V=None):
+    """Only keep the store rooms that were asked for; join any other into a neighbouring room
+    (never into or converted into a corridor, so corridors stay narrow passages)."""
+    rank = ("dressing", "living_room", "dining", "study", "kitchen", "bedroom", "master_bedroom", "bathroom", "balcony")
     plan = inp.get("floor_configs") or []
+    if U is None and local:
+        U = max(r["u1"] for r in local)
+    if V is None and local:
+        V = max(r["v1"] for r in local)
     for floor in {r["floor"] for r in local}:
         want = plan[floor - 1].get("store_rooms", 0) if floor <= len(plan) else 0
         stores = sorted((r for r in local if r["type"] == "store" and r["floor"] == floor),
@@ -2592,7 +2805,7 @@ def merge_extra_stores(local, inp):
         for st in stores[want:]:
             options = []
             for r in local:
-                if r["floor"] != floor or r["type"] not in rank:
+                if r["floor"] != floor or r["type"] not in rank or r.get("local_rects"):
                     continue
                 for a, b in (("u", "v"), ("v", "u")):
                     if abs(r[a + "0"] - st[a + "0"]) < 0.02 and abs(r[a + "1"] - st[a + "1"]) < 0.02:
@@ -2602,9 +2815,34 @@ def merge_extra_stores(local, inp):
             if options:
                 _, _, room, key, value = min(options, key=lambda o: o[:2])
                 room[key] = value
+                if key == "u0" and value < 1e-6:
+                    room["ext_left"] = True
+                elif key == "u1" and U is not None and abs(value - U) < 1e-6:
+                    room["ext_right"] = True
+                elif key == "v0" and value < 1e-6:
+                    room["ext_front"] = True
+                elif key == "v1" and V is not None and abs(value - V) < 1e-6:
+                    room["ext_back"] = True
                 local.remove(st)
             else:
-                st["type"] = "corridor"
+                su0, su1, sv0, sv1 = st["u0"], st["u1"], st["v0"], st["v1"]
+                adj = []
+                for r in local:
+                    if r["floor"] != floor or r is st or r["type"] not in rank:
+                        continue
+                    for ru0, ru1, rv0, rv1 in _room_local_rects(r):
+                        ov_u = min(ru1, su1) - max(ru0, su0)
+                        ov_v = min(rv1, sv1) - max(rv0, sv0)
+                        if ((abs(rv1 - sv0) < 0.02 or abs(sv1 - rv0) < 0.02) and ov_u >= 0.4) or (
+                                (abs(ru1 - su0) < 0.02 or abs(su1 - ru0) < 0.02) and ov_v >= 0.4):
+                            adj.append((rank.index(r["type"]), -max(ov_u, ov_v), r))
+                            break
+                if adj:
+                    adj.sort(key=lambda x: x[:2])
+                    _merge_rect_into_room(adj[0][2], (su0, su1, sv0, sv1), U or 0.0, V or 0.0)
+                    local.remove(st)
+                else:
+                    st["type"] = "dressing"
 
 
 def stair_to_front(local):
@@ -2615,7 +2853,8 @@ def stair_to_front(local):
     u0, u1, top = stairs[0]["u0"], stairs[0]["u1"], stairs[0]["v1"]
     out = copy.deepcopy(local)
     column = [r for r in out if r["u1"] > u0 + 0.02 and r["u0"] < u1 - 0.02]
-    if any(r["u0"] < u0 - 0.02 or r["u1"] > u1 + 0.02 or r["v1"] > top + 0.02 or r["type"] == "garage"
+    if any(r["u0"] < u0 - 0.02 or r["u1"] > u1 + 0.02 or r["v1"] > top + 0.02
+           or r["type"] in ("garage", "corridor") or r.get("local_rects")
            for r in column):
         return None
     low = min(r["v0"] for r in column)
@@ -2625,28 +2864,456 @@ def stair_to_front(local):
     return out
 
 
+def _merge_rect_into_room(r, sp, U, V):
+    """Merge rectangle sp=(u0, u1, v0, v1) into room r (flush if aligned, else L-shape local_rects)."""
+    su0, su1, sv0, sv1 = sp
+    rects = list(_room_local_rects(r))
+    merged_flush = False
+    for idx, (ru0, ru1, rv0, rv1) in enumerate(rects):
+        if abs(ru0 - su0) < 1e-4 and abs(ru1 - su1) < 1e-4 and (abs(rv1 - sv0) < 1e-4 or abs(sv1 - rv0) < 1e-4):
+            rects[idx] = (ru0, ru1, min(rv0, sv0), max(rv1, sv1))
+            merged_flush = True
+            break
+        if abs(rv0 - sv0) < 1e-4 and abs(rv1 - sv1) < 1e-4 and (abs(ru1 - su0) < 1e-4 or abs(su1 - ru0) < 1e-4):
+            rects[idx] = (min(ru0, su0), max(ru1, su1), rv0, rv1)
+            merged_flush = True
+            break
+    if merged_flush:
+        if len(rects) == 1:
+            r["u0"], r["u1"], r["v0"], r["v1"] = rects[0]
+            r.pop("local_rects", None)
+        else:
+            r["local_rects"] = rects
+    else:
+        rects.append(sp)
+        rects.sort(key=lambda rc: -((rc[1] - rc[0]) * (rc[3] - rc[2])))
+        r["u0"], r["u1"], r["v0"], r["v1"] = rects[0]
+        r["local_rects"] = rects
+    if su0 < 1e-6:
+        r["ext_left"] = True
+    if abs(su1 - U) < 1e-6:
+        r["ext_right"] = True
+    if sv0 < 1e-6:
+        r["ext_front"] = True
+    if abs(sv1 - V) < 1e-6:
+        r["ext_back"] = True
+
+
+def trim_corridors(local, inp, U, V, trim_mode="both"):
+    """Allow corridors to start behind front rooms and/or stop short of the extreme rear end
+    whenever all doors and cross-corridors stay cleanly reachable, while keeping every
+    corridor strictly passage-proportioned (never squarish)."""
+    if trim_mode == "full":
+        return local
+
+    def needs_spine_door(r, fl):
+        if r["type"] in ("corridor", "garage"):
+            return False
+        if r.get("ensuite") or r.get("open"):
+            return False
+        if r.get("stair_leg") == 2:
+            return False
+        if r.get("is_exterior") and r.get("stair_role") == "terrace" and fl == 1:
+            return False
+        if r.get("via") in ("bedroom", "dressing", "living_room"):
+            return False
+        if r.get("corridor_side") in ("front", "back"):
+            return False
+        return True
+
+    def touches_spine(r, hu0, hu1, cv0, cv1):
+        for ru0, ru1, rv0, rv1 in _room_local_rects(r):
+            if (abs(ru1 - hu0) < 1e-4 or abs(ru0 - hu1) < 1e-4) and min(rv1, cv1) - max(rv0, cv0) > 0.35:
+                return True
+        return False
+
+    def wall_overlap_with_spine(r, hu0, hu1, lo_v, hi_v):
+        best = 0.0
+        for ru0, ru1, rv0, rv1 in _room_local_rects(r):
+            if abs(ru1 - hu0) < 1e-4 or abs(ru0 - hu1) < 1e-4:
+                best = max(best, min(rv1, hi_v) - max(rv0, lo_v))
+        return best
+
+    rear_expand_rank = {
+        "master_bedroom": 0, "bedroom": 1, "living_room": 2, "balcony": 3,
+        "study": 4, "dining": 5, "kitchen": 6, "store": 7, "dressing": 8,
+    }
+    front_f1_rank = {"living_room": 0, "dining": 1}
+    front_up_rank = {
+        "balcony": 0, "living_room": 1, "master_bedroom": 2, "bedroom": 3,
+        "study": 4, "dining": 5, "kitchen": 6, "store": 7,
+    }
+
+    for fl in sorted({r["floor"] for r in local}):
+        fl_items = [r for r in local if r["floor"] == fl]
+        spines = [r for r in fl_items if r["type"] == "corridor" and r.get("is_spine") and not r.get("is_branch")]
+        if not spines:
+            continue
+        corr = spines[0]
+        hu0, hu1 = corr["u0"], corr["u1"]
+        w_corr = hu1 - hu0
+        min_len = max(CORRIDOR_MIN_LENGTH_M + 0.1, (CORRIDOR_MIN_ASPECT + 0.15) * w_corr)
+        branches = [r for r in fl_items if r["type"] == "corridor" and r is not corr]
+        has_hall_f1 = (fl == 1 and any("hall" in r for r in fl_items))
+
+        # --- Step A: Rear trimming (stop corridor before extreme rear end V) ---
+        if trim_mode in ("rear", "both") and corr["v1"] - corr["v0"] > min_len + 0.8:
+            has_back_bal = any(
+                r["type"] == "balcony" and abs(r["v0"] - corr["v1"]) < 1e-4
+                and min(r["u1"], hu1) - max(r["u0"], hu0) > 0.4
+                for r in fl_items
+            )
+            if not has_back_bal:
+                flush_cands = []
+                for r in fl_items:
+                    if r is corr or r["type"] not in rear_expand_rank or r.get("local_rects"):
+                        continue
+                    if abs(r["v1"] - corr["v1"]) > 1e-4:
+                        continue
+                    on_left = abs(r["u1"] - hu0) < 1e-4
+                    on_right = abs(r["u0"] - hu1) < 1e-4
+                    if not (on_left or on_right):
+                        continue
+                    v_cut = r["v0"]
+                    if v_cut - corr["v0"] < min_len - 1e-4:
+                        continue
+                    if corr["v1"] - v_cut < 0.8:
+                        continue
+                    if any(b["v1"] > v_cut + 1e-4 for b in branches):
+                        continue
+                    new_w = (r["u1"] - r["u0"]) + w_corr
+                    if r["type"] in ("dressing", "store") and new_w > 3.6:
+                        continue
+                    ok = True
+                    for o in fl_items:
+                        if o is r or o is corr or not needs_spine_door(o, fl):
+                            continue
+                        if touches_spine(o, hu0, hu1, corr["v0"], corr["v1"]):
+                            if wall_overlap_with_spine(o, hu0, hu1, corr["v0"], v_cut) < 1.05 - 1e-4:
+                                ok = False
+                                break
+                    if not ok:
+                        continue
+                    if needs_spine_door(r, fl) and w_corr < 0.85:
+                        continue
+                    flush_cands.append((
+                        1 if r.get("ensuite") else 0,
+                        rear_expand_rank[r["type"]],
+                        -(corr["v1"] - v_cut),
+                        r,
+                        on_left,
+                    ))
+
+                if flush_cands:
+                    flush_cands.sort(key=lambda x: x[:3])
+                    _, _, _, r_rear, on_left = flush_cands[0]
+                    v_cut = r_rear["v0"]
+                    if on_left:
+                        r_rear["u1"] = hu1
+                        if abs(hu1 - U) < 1e-6:
+                            r_rear["ext_right"] = True
+                    else:
+                        r_rear["u0"] = hu0
+                        if hu0 < 1e-6:
+                            r_rear["ext_left"] = True
+                    if needs_spine_door(r_rear, fl):
+                        r_rear["corridor_side"] = "front"
+                        r_rear["door_u_min"] = hu0
+                        r_rear["door_u_max"] = hu1
+                        r_rear.pop("door_v_max", None)
+                        r_rear.pop("door_v_min", None)
+                    corr["v1"] = v_cut
+                    corr["ext_back"] = False
+                    for o in fl_items:
+                        if o is r_rear or o is corr:
+                            continue
+                        if touches_spine(o, hu0, hu1, corr["v0"], V) and o["v1"] > v_cut + 1e-4:
+                            o["door_v_max"] = min(o.get("door_v_max", v_cut), v_cut)
+                else:
+                    req_v = corr["v0"] + min_len
+                    for b in branches:
+                        req_v = max(req_v, b["v1"])
+                    for o in fl_items:
+                        if o is corr or not needs_spine_door(o, fl):
+                            continue
+                        if touches_spine(o, hu0, hu1, corr["v0"], corr["v1"]):
+                            o_min = max(o["v0"], corr["v0"])
+                            req_v = max(req_v, min(o["v1"], o_min + 1.15))
+                    if corr["v1"] - req_v >= 1.1 and req_v - corr["v0"] >= min_len - 1e-4:
+                        tail = (hu0, hu1, req_v, corr["v1"])
+                        reclaim_cands = []
+                        for r in fl_items:
+                            if r is corr or r["type"] not in rear_expand_rank or r.get("ensuite"):
+                                continue
+                            if wall_overlap_with_spine(r, hu0, hu1, req_v, corr["v1"]) >= 0.8:
+                                reclaim_cands.append((rear_expand_rank[r["type"]], -r["v1"], r))
+                        if reclaim_cands:
+                            reclaim_cands.sort(key=lambda x: x[:2])
+                            best_r = reclaim_cands[0][2]
+                            _merge_rect_into_room(best_r, tail, U, V)
+                            corr["v1"] = req_v
+                            corr["ext_back"] = False
+                            for o in fl_items:
+                                if o is corr:
+                                    continue
+                                if touches_spine(o, hu0, hu1, corr["v0"], V) and o["v1"] > req_v + 1e-4:
+                                    o["door_v_max"] = min(o.get("door_v_max", req_v), req_v)
+
+        # --- Step B: Front trimming (not mandatory to start at front gate v=0) ---
+        do_front_trim = (trim_mode == "both" and corr["v0"] < 1e-6 and not has_hall_f1)
+        if fl > 1 and trim_mode in ("rear", "both") and corr["v0"] < 1e-6:
+            do_front_trim = True
+        if do_front_trim and corr["v1"] - corr["v0"] > min_len + 0.8:
+            has_front_bal = any(
+                r["type"] == "balcony" and abs(r["v1"] - corr["v0"]) < 1e-4
+                and min(r["u1"], hu1) - max(r["u0"], hu0) > 0.4
+                for r in fl_items
+            )
+            if not has_front_bal:
+                f_rank = front_f1_rank if fl == 1 else front_up_rank
+                front_cands = []
+                for r in fl_items:
+                    if r is corr or r["type"] not in f_rank or r.get("local_rects"):
+                        continue
+                    if r["v0"] > 1e-4:
+                        continue
+                    on_left = abs(r["u1"] - hu0) < 1e-4
+                    on_right = abs(r["u0"] - hu1) < 1e-4
+                    if not (on_left or on_right):
+                        continue
+                    v_cut = r["v1"]
+                    if corr["v1"] - v_cut < min_len - 1e-4:
+                        continue
+                    if v_cut < 1.0:
+                        continue
+                    if any(b["v0"] < v_cut - 1e-4 for b in branches):
+                        continue
+                    ok = True
+                    for o in fl_items:
+                        if o is r or o is corr or not needs_spine_door(o, fl):
+                            continue
+                        if touches_spine(o, hu0, hu1, corr["v0"], corr["v1"]):
+                            if wall_overlap_with_spine(o, hu0, hu1, v_cut, corr["v1"]) < 1.05 - 1e-4:
+                                ok = False
+                                break
+                    if not ok:
+                        continue
+                    if w_corr < 0.85:
+                        continue
+                    front_cands.append((f_rank[r["type"]], -(v_cut), r, on_left))
+
+                if front_cands:
+                    front_cands.sort(key=lambda x: x[:2])
+                    _, _, r_front, on_left = front_cands[0]
+                    v_cut = r_front["v1"]
+                    if on_left:
+                        r_front["u1"] = hu1
+                        if abs(hu1 - U) < 1e-6:
+                            r_front["ext_right"] = True
+                    else:
+                        r_front["u0"] = hu0
+                        if hu0 < 1e-6:
+                            r_front["ext_left"] = True
+                    if fl == 1:
+                        r_front["hall"] = (hu0, hu1)
+                    else:
+                        r_front["corridor_side"] = "back"
+                        r_front["door_u_min"] = hu0
+                        r_front["door_u_max"] = hu1
+                    r_front.pop("door_v_min", None)
+                    r_front.pop("door_v_max", None)
+                    corr["v0"] = v_cut
+                    corr["ext_front"] = False
+                    for o in fl_items:
+                        if o is r_front or o is corr:
+                            continue
+                        if touches_spine(o, hu0, hu1, 0.0, corr["v1"]) and o["v0"] < v_cut - 1e-4:
+                            o["door_v_min"] = max(o.get("door_v_min", v_cut), v_cut)
+                elif fl > 1:
+                    req_v0 = corr["v1"] - min_len
+                    for b in branches:
+                        req_v0 = min(req_v0, b["v0"])
+                    for o in fl_items:
+                        if o is corr or not needs_spine_door(o, fl):
+                            continue
+                        if touches_spine(o, hu0, hu1, corr["v0"], corr["v1"]):
+                            o_max = min(o["v1"], corr["v1"])
+                            req_v0 = min(req_v0, max(o["v0"], o_max - 1.15))
+                    if req_v0 - corr["v0"] >= 1.1 and corr["v1"] - req_v0 >= min_len - 1e-4:
+                        head = (hu0, hu1, corr["v0"], req_v0)
+                        reclaim_cands = []
+                        for r in fl_items:
+                            if r is corr or r["type"] not in front_up_rank or r.get("ensuite"):
+                                continue
+                            if wall_overlap_with_spine(r, hu0, hu1, corr["v0"], req_v0) >= 0.8:
+                                reclaim_cands.append((front_up_rank[r["type"]], r["v0"], r))
+                        if reclaim_cands:
+                            reclaim_cands.sort(key=lambda x: x[:2])
+                            best_r = reclaim_cands[0][2]
+                            _merge_rect_into_room(best_r, head, U, V)
+                            corr["v0"] = req_v0
+                            corr["ext_front"] = False
+                            for o in fl_items:
+                                if o is corr:
+                                    continue
+                                if touches_spine(o, hu0, hu1, 0.0, corr["v1"]) and o["v0"] < req_v0 - 1e-4:
+                                    o["door_v_min"] = max(o.get("door_v_min", req_v0), req_v0)
+    return local
+
+
+def align_corridor_doors(local):
+    """Verify every corridor-connected room points its door at an actual shared wall
+    segment with a corridor on the same floor (prevents floating/wrong-side corridor doors
+    after mirroring, bathroom trimming, staircase shrinking, or corridor trimming)."""
+    for fl in sorted({r["floor"] for r in local}):
+        fl_items = [r for r in local if r["floor"] == fl]
+        fl_corrs = [r for r in fl_items if r["type"] == "corridor"]
+        if not fl_corrs:
+            continue
+        for r in fl_items:
+            if r["type"] in ("corridor", "garage") or r.get("open") or r.get("ensuite") or "hall" in r:
+                continue
+            if r.get("is_exterior") or r.get("via") in ("bedroom", "dressing", "living_room"):
+                continue
+            u0, u1, v0, v1 = r["u0"], r["u1"], r["v0"], r["v1"]
+            hits = []
+            for c in fl_corrs:
+                cu0, cu1, cv0, cv1 = c["u0"], c["u1"], c["v0"], c["v1"]
+                is_spine_rank = 0 if c.get("is_spine") else 1
+                if abs(u0 - cu1) < 0.02:
+                    lo, hi = max(v0, cv0), min(v1, cv1)
+                    if hi - lo >= 0.65:
+                        hits.append((is_spine_rank, -(hi - lo), "left", lo, hi))
+                if abs(u1 - cu0) < 0.02:
+                    lo, hi = max(v0, cv0), min(v1, cv1)
+                    if hi - lo >= 0.65:
+                        hits.append((is_spine_rank, -(hi - lo), "right", lo, hi))
+                if abs(v0 - cv1) < 0.02:
+                    lo, hi = max(u0, cu0), min(u1, cu1)
+                    if hi - lo >= 0.65:
+                        hits.append((is_spine_rank, -(hi - lo), "front", lo, hi))
+                if abs(v1 - cv0) < 0.02:
+                    lo, hi = max(u0, cu0), min(u1, cu1)
+                    if hi - lo >= 0.65:
+                        hits.append((is_spine_rank, -(hi - lo), "back", lo, hi))
+            if hits:
+                hits.sort()
+                _, _, side, lo, hi = hits[0]
+                r["corridor_side"] = side
+                if side in ("left", "right"):
+                    r["door_v_min"], r["door_v_max"] = lo, hi
+                    r.pop("door_u_min", None)
+                    r.pop("door_u_max", None)
+                else:
+                    r["door_u_min"], r["door_u_max"] = lo, hi
+                    r.pop("door_v_min", None)
+                    r.pop("door_v_max", None)
+            elif r.get("local_rects") and len(r["local_rects"]) > 1:
+                # If the primary rect doesn't touch a corridor, check if a secondary rect does and promote it
+                for idx, (lu0, lu1, lv0, lv1) in enumerate(r["local_rects"]):
+                    if idx == 0:
+                        continue
+                    sub_hits = []
+                    for c in fl_corrs:
+                        cu0, cu1, cv0, cv1 = c["u0"], c["u1"], c["v0"], c["v1"]
+                        sr = 0 if c.get("is_spine") else 1
+                        if abs(lu0 - cu1) < 0.02 and min(lv1, cv1) - max(lv0, cv0) >= 0.65:
+                            sub_hits.append((sr, -(min(lv1, cv1) - max(lv0, cv0)), "left", max(lv0, cv0), min(lv1, cv1)))
+                        if abs(lu1 - cu0) < 0.02 and min(lv1, cv1) - max(lv0, cv0) >= 0.65:
+                            sub_hits.append((sr, -(min(lv1, cv1) - max(lv0, cv0)), "right", max(lv0, cv0), min(lv1, cv1)))
+                        if abs(lv0 - cv1) < 0.02 and min(lu1, cu1) - max(lu0, cu0) >= 0.65:
+                            sub_hits.append((sr, -(min(lu1, cu1) - max(lu0, cu0)), "front", max(lu0, cu0), min(lu1, cu1)))
+                        if abs(lv1 - cv0) < 0.02 and min(lu1, cu1) - max(lu0, cu0) >= 0.65:
+                            sub_hits.append((sr, -(min(lu1, cu1) - max(lu0, cu0)), "back", max(lu0, cu0), min(lu1, cu1)))
+                    if sub_hits:
+                        sub_hits.sort()
+                        _, _, side, lo, hi = sub_hits[0]
+                        r["u0"], r["u1"], r["v0"], r["v1"] = lu0, lu1, lv0, lv1
+                        r["corridor_side"] = side
+                        if side in ("left", "right"):
+                            r["door_v_min"], r["door_v_max"] = lo, hi
+                            r.pop("door_u_min", None)
+                            r.pop("door_u_max", None)
+                        else:
+                            r["door_u_min"], r["door_u_max"] = lo, hi
+                            r.pop("door_v_min", None)
+                            r.pop("door_v_max", None)
+                        break
+            if not hits and not (r.get("local_rects") and r.get("corridor_side") and ("door_v_min" in r or "door_u_min" in r)):
+                # Room is physically separated from every corridor (e.g., tucked behind an inner staircase);
+                # connect it cleanly to its best adjacent indoor space and record `via` so connects_to is accurate.
+                nbr_rank = {"staircase": 0, "dressing": 1, "living_room": 2, "dining": 3,
+                            "kitchen": 4, "study": 5, "bedroom": 6, "master_bedroom": 7, "store": 8}
+                nbr_hits = []
+                for o in fl_items:
+                    if o is r or o.get("is_exterior") or o["type"] not in nbr_rank:
+                        continue
+                    for ou0, ou1, ov0, ov1 in _room_local_rects(o):
+                        if abs(u0 - ou1) < 0.02 and min(v1, ov1) - max(v0, ov0) >= 0.65:
+                            nbr_hits.append((nbr_rank[o["type"]], -(min(v1, ov1) - max(v0, ov0)), "left", max(v0, ov0), min(v1, ov1), o["type"]))
+                        if abs(u1 - ou0) < 0.02 and min(v1, ov1) - max(v0, ov0) >= 0.65:
+                            nbr_hits.append((nbr_rank[o["type"]], -(min(v1, ov1) - max(v0, ov0)), "right", max(v0, ov0), min(v1, ov1), o["type"]))
+                        if abs(v0 - ov1) < 0.02 and min(u1, ou1) - max(u0, ou0) >= 0.65:
+                            nbr_hits.append((nbr_rank[o["type"]], -(min(u1, ou1) - max(u0, ou0)), "front", max(u0, ou0), min(u1, ou1), o["type"]))
+                        if abs(v1 - ov0) < 0.02 and min(u1, ou1) - max(u0, ou0) >= 0.65:
+                            nbr_hits.append((nbr_rank[o["type"]], -(min(u1, ou1) - max(u0, ou0)), "back", max(u0, ou0), min(u1, ou1), o["type"]))
+                if nbr_hits:
+                    nbr_hits.sort()
+                    _, _, side, lo, hi, ntype = nbr_hits[0]
+                    r["corridor_side"] = side
+                    r["via"] = ntype
+                    if side in ("left", "right"):
+                        r["door_v_min"], r["door_v_max"] = lo, hi
+                        r.pop("door_u_min", None)
+                        r.pop("door_u_max", None)
+                    else:
+                        r["door_u_min"], r["door_u_max"] = lo, hi
+                        r.pop("door_v_min", None)
+                        r.pop("door_v_max", None)
+    return local
+
+
 def add_walls(design, inp):
-    """Wall pieces per floor: thick where nothing indoor is on the other side, thin between rooms."""
+    """Wall pieces per floor: thick where nothing indoor is on the other side, thin between rooms.
+    Handles L-shaped sub-rectangles accurately and keeps corridor-to-corridor junctions open."""
     k = FT_TO_M if inp["unit"] == "ft" else 1.0
     outer, inner = (round(t / k, 3) for t in WALL_M[inp["weather"]])
     indoor = [r for r in design["rooms"] if not r.get("is_exterior") and r["type"] not in ("balcony", "garden", "garage")]
-    walls = {}
+    boxes = []
     for r in indoor:
-        x0, y0, x1, y1 = r["x"], r["y"], r["x"] + r["width"], r["y"] + r["height"]
+        sub_rects = r.get("rects") or [{"x": r["x"], "y": r["y"], "width": r["width"], "height": r["height"]}]
+        for sr in sub_rects:
+            boxes.append({
+                "owner": r["id"], "type": r["type"], "floor": r["floor"],
+                "x": sr["x"], "y": sr["y"], "width": sr["width"], "height": sr["height"],
+                "room": r,
+            })
+
+    walls = {}
+    for bx in boxes:
+        r = bx["room"]
+        x0, y0, x1, y1 = bx["x"], bx["y"], bx["x"] + bx["width"], bx["y"] + bx["height"]
         total = {}
         for side, fixed, lo, hi, axis in (("left", x0, y0, y1, "x"), ("right", x1, y0, y1, "x"),
                                           ("bottom", y0, x0, x1, "y"), ("top", y1, x0, x1, "y")):
             along, size, across = ("y", "height", "width") if axis == "x" else ("x", "width", "height")
-            others = [o for o in indoor if o is not r and o["floor"] == r["floor"]
+            others = [o for o in boxes if o is not bx and o["floor"] == bx["floor"]
                       and abs((o[axis] + (o[across] if side in ("left", "bottom") else 0)) - fixed) < 0.03]
             cuts = sorted({lo, hi} | {c for o in others for c in (o[along], o[along] + o[size]) if lo < c < hi})
             shared = 0.0
             for a, b in zip(cuts, cuts[1:]):
-                is_inner = any(o[along] - 0.03 <= a and b <= o[along] + o[size] + 0.03 for o in others)
+                if b - a < 1e-4:
+                    continue
+                touching = [o for o in others if o[along] - 0.03 <= a and b <= o[along] + o[size] + 0.03]
+                is_inner = bool(touching)
                 shared += (b - a) if is_inner else 0
+                if any(o["owner"] == bx["owner"] for o in touching):
+                    continue
+                if bx["type"] == "corridor" and any(o["type"] == "corridor" for o in touching):
+                    continue
                 seg = (fixed, a, fixed, b) if axis == "x" else (a, fixed, b, fixed)
-                key = (r["floor"],) + tuple(round(v, 2) for v in seg)
-                walls[key] = {"floor": r["floor"], "x1": seg[0], "y1": seg[1], "x2": seg[2], "y2": seg[3],
+                key = (bx["floor"],) + tuple(round(v, 2) for v in seg)
+                walls[key] = {"floor": bx["floor"], "x1": seg[0], "y1": seg[1], "x2": seg[2], "y2": seg[3],
                               "thickness": inner if is_inner else outer, "outer": not is_inner}
             # walls are centred on the room outline, so half of each comes out of the room
             total[side] = (inner if shared > (hi - lo) / 2 else outer) / 2
@@ -2656,7 +3323,7 @@ def add_walls(design, inp):
     design["walls"] = list(walls.values())
 
 
-def build_design(inp, box, U, V, local, tight):
+def build_design(inp, box, U, V, local, tight, trim_mode="both"):
     """Turn one local layout into output rooms, pillars, warnings and summary."""
     unit = inp["unit"]
     k = FT_TO_M if unit == "ft" else 1.0
@@ -2665,7 +3332,9 @@ def build_design(inp, box, U, V, local, tight):
     def q(metres):
         return round(metres / k, 3)
 
-    merge_extra_stores(local, inp)
+    merge_extra_stores(local, inp, U, V)
+    trim_corridors(local, inp, U, V, trim_mode=trim_mode)
+    align_corridor_doors(local)
     pillars_local = compute_pillars_local(local, U, V, inp["floors"], WALL_M[inp["weather"]][0] / 2)
     plan_doors(local, pillars_local, U, V)
 
@@ -2694,14 +3363,16 @@ def build_design(inp, box, U, V, local, tight):
             label = f"Parking ({n_cars} Car{'s' if n_cars != 1 else ''})"
         else:
             label = ROOMS[t][0]
-            if t not in ("corridor", "master_bedroom", "garden"):
-                if t not in ("dining", "study", "balcony") or sum(1 for x in local if x["type"] == t) > 1:
+            if t not in ("master_bedroom", "garden"):
+                if t not in ("corridor", "dining", "study", "balcony") or sum(1 for x in local if x["type"] == t) > 1:
                     label += f" {counts[t]}"
         if t == "bathroom":
             label = f"{'Attached' if r.get('ensuite') else 'Common'} Bath {counts[t]}"
         room = {"id": f"R{n:02d}", "type": t, "label": label, "floor": r["floor"],
                 "x": x0, "y": y0, "width": round(x1 - x0, 3), "height": round(y1 - y0, 3),
                 "doors": [], "windows": []}
+        if r.get("lobby"):
+            room["label"], room["lobby"] = "Stair lobby", True  # a landing, not one of the chosen corridors
         if t == "garage":
             room["cars"] = int(r.get("cars") or inp.get("cars_to_park") or 1)
         if len(wrects) > 1:
@@ -2803,7 +3474,7 @@ def build_design(inp, box, U, V, local, tight):
                     small.append(label)
         else:
             need = {**CLEAR_MIN, "garage": (1.9, 2.2), "garden": (1.4, 2.0),
-                    "corridor": (0.75, 2.8)}.get(t, HABITABLE_CLEAR_MIN)
+                    "corridor": (CORRIDOR_MIN_WIDTH_M, CORRIDOR_MIN_LENGTH_M)}.get(t, HABITABLE_CLEAR_MIN)
             if short < need[0] - 0.01 or long_ < need[1] - 0.01:
                 small.append(label)
 
@@ -2981,8 +3652,23 @@ def build_design(inp, box, U, V, local, tight):
             gap_u = max(0.0, liv["u0"] - bath["u1"], bath["u0"] - liv["u1"])
             gap_v = max(0.0, liv["v0"] - bath["v1"], bath["v0"] - liv["v1"])
             bath_pen += min(8.0, 2.0 * max(0.0, gap_u + gap_v - 2.5))
+    corr_shape_pen = 0.0
+    full_span_pen = 0.0
+    for c_loc in (r for r in local if r["type"] == "corridor"):
+        c_short, c_long = sorted((c_loc["u1"] - c_loc["u0"], c_loc["v1"] - c_loc["v0"]))
+        if c_short > CORRIDOR_MAX_WIDTH_M + 0.01 or c_long / max(c_short, 0.01) < CORRIDOR_MIN_ASPECT:
+            corr_shape_pen += 25.0
+        if c_loc.get("is_spine") and c_loc["v0"] < 0.05 and c_loc["v1"] > V - 0.05:
+            full_span_pen += 1.5
+    # an oversized bathroom or bedroom is leftover space, not a better plan
+    to_m2 = FT_TO_M ** 2 if inp["unit"] == "ft" else 1.0
+    for r in rooms:
+        if r["type"] == "bathroom":
+            bath_pen += 3 * max(0.0, r["area"] * to_m2 - 7)
+        elif "bedroom" in r["type"]:
+            bath_pen += max(0.0, r["area"] * to_m2 - 24)
     score = (100 - bath_pen - 10 * facing - 60 * through - 200 * len(unreachable) - 25 * tight - 12 * unfit_stairs
-             - 8 * len(small) - 6 * dark - ratio_pen - bed_sq_pen
+             - 8 * len(small) - 6 * dark - ratio_pen - bed_sq_pen - corr_shape_pen - full_span_pen
              - 8 * sum(max(0, s - 1.6) for s in shapes) / max(len(shapes), 1)
              - 0.4 * max(0, summary["circulation_pct"] - 10) - (0 if near else 6)
              - 8 * sum(w.startswith("Vastu") for w in warnings)
@@ -3003,63 +3689,69 @@ def difference(a, b):
 
 
 def ranked_designs(inp, all_attached=False):
-    """All distinct designs, best first. The order is the same on every call."""
-    k = FT_TO_M if inp["unit"] == "ft" else 1.0
+    """All distinct designs, best first. Honors per-floor corridor counts strictly and
+    explores trimmed / partial / front-living corridor patterns alongside classic layouts."""
     box = envelope(inp)
     ns = inp["facing"] in ("north", "south")
     U = box[2] - box[0] if ns else box[3] - box[1]
     V = box[3] - box[1] if ns else box[2] - box[0]
-    corr = min(1.2, max(0.9, U * 0.12))
-    corr_pref = inp.get("corridor_preference", "auto")
+    corr = min(1.2, max(0.9, U * 0.12), U * 0.28)
     fc1 = inp["floor_configs"][0]
     cars_n = fc1["parking_spaces"]
     est_gar_w = (min(U - 2.6, max(2.0, (CAR_AREA_M2 * cars_n) / 3.2)) if cars_n > 0 else 0.0)
     f1_non_front = (fc1["bedrooms"] + fc1["bathrooms"] + fc1["kitchens"] + fc1["dining_rooms"]
                     + fc1["balconies"] + fc1["study_rooms"] + fc1["store_rooms"] + max(0, fc1["living_rooms"] - 1))
-    plans = []
-    if corr_pref != "no":
-        for ratio in (0.5, 0.42, 0.58, 0.36, 0.64):
-            if (U - corr) * min(ratio, 1 - ratio) >= 2.1:
-                plans += [("Central corridor" if ratio == 0.5 else "Wide and narrow wings", "central", ratio, False),
-                          ("Day and night wings", "central", ratio, True)]
-        if fc1["living_rooms"] >= 1 and f1_non_front >= 1 and (U - corr) / 2 >= 2.1 and U - est_gar_w >= 3.2 and V >= 8.5:
-            plans.append(("Wide front living room", "hall", 0.5, False))
-        if U - corr <= 8 or not plans:
-            plans.append(("Side corridor", "side", 0.5, False))
+    any_corr = any(fc.get("corridors", 0) > 0 for fc in inp["floor_configs"])
+    has_branch = any(fc.get("corridors", 0) >= 2 for fc in inp["floor_configs"])
+    all_open = not any_corr
 
-    small_plot = (inp["plot_width"] * k <= NO_CORRIDOR_MAX_WIDTH_M + 0.01
-                  and inp["plot_length"] * k <= NO_CORRIDOR_MAX_LENGTH_M + 0.01)
-    want_open = (corr_pref == "no") or (corr_pref == "auto" and small_plot)
-    if want_open:
-        plans += [(name, "open", ratio, zoned) for name, ratio, zoned in (
+    plans = []
+    if any_corr:
+        for ratio in (0.5, 0.42, 0.58, 0.36, 0.64):
+            if (U - corr) * min(ratio, 1 - ratio) >= 2.0:
+                base_name = "Trimmed central corridor" if ratio == 0.5 else "Wide and narrow wings"
+                plans.append((base_name, "central", ratio, False, "both", 1))
+                plans.append(("Day and night wings", "central", ratio, True, "both", 0))
+        if (U - corr) * 0.5 >= 2.0:
+            plans.append(("Central corridor", "central", 0.5, False, "rear", 0 if has_branch else 1))
+        if fc1["living_rooms"] >= 1 and f1_non_front >= 1 and U - est_gar_w >= 3.2 and V >= 7.5:
+            for ratio in (0.5, 0.44):
+                if (U - corr) * min(ratio, 1 - ratio) >= 2.0 or fc1.get("corridors", 0) == 0:
+                    plans.append(("Front living room & corridor", "hall", ratio, False, "both", 1))
+        if U - corr <= 8.5 or not plans:
+            plans.append(("Side corridor", "side", 0.5, False, "both", 0))
+            plans.append(("Side corridor (front entry)", "side", 0.5, False, "rear", 0))
+    else:
+        plans += [(name, "open", ratio, zoned, "full", 0) for name, ratio, zoned in (
             ("No corridor, equal halves", 0.5, False), ("No corridor, wide and narrow", 0.58, False),
             ("No corridor, day and night", 0.45, True), ("No corridor, narrow and wide", 0.42, False),
             ("No corridor, uneven halves", 0.64, False), ("No corridor, wide living side", 0.36, True))]
         if fc1["living_rooms"] >= 1 and f1_non_front >= 1 and U - est_gar_w >= 3.2 and V >= 7:
-            plans.append(("No corridor, front living room", "openhall", 0.5, False))
+            plans.append(("No corridor, front living room", "openhall", 0.5, False, "full", 0))
 
     pool, flags, built = [], (False, True), set()
-    for name, plan, ratio, zoned in plans:
+    for name, plan, ratio, zoned, trim_mode, bside in plans:
         for mirror in flags:
             for a in flags:
                 for b in flags:
                     for last in ("", "mid", "last"):
-                        local, tight = layout_local(inp, U, V, mirror, a, b, plan, ratio, zoned, all_attached, last)
+                        local, tight = layout_local(inp, U, V, mirror, a, b, plan, ratio, zoned, all_attached, last,
+                                                    branch_side=bside)
                         if plan.endswith("hall") and any(r["v1"] <= r["v0"] for r in local):
                             continue
                         for local in filter(None, (local, stair_to_front(local))):
-                            key = (tight, frozenset(
+                            key = (tight, trim_mode, frozenset(
                                 (r["floor"], r["type"], round(r["u0"], 2), round(r["u1"], 2),
                                  round(r["v0"], 2), round(r["v1"], 2), bool(r.get("open"))) for r in local))
                             if key in built:
                                 continue
                             built.add(key)
-                            design = build_design(inp, box, U, V, local, tight)
+                            design = build_design(inp, box, U, V, copy.deepcopy(local), tight, trim_mode=trim_mode)
                             design["name"] = name
                             sig = {(r["floor"], r["type"], r["col"], round(r["v0"] / (1.0 if r["col"] is not None else 9)))
                                    for r in local if r["type"] not in ("corridor", "staircase")}
-                            design["sig"] = (plan, sig)
-                            design["open"] = plan.startswith("open")
+                            design["sig"] = (f"{plan}:{trim_mode}:{bside}", sig)
+                            design["open"] = all_open
                             pool.append(design)
 
 
@@ -3073,7 +3765,7 @@ def ranked_designs(inp, all_attached=False):
         d["touches_living"] = d["touches_living"] or d["cramped"] > fewest + 1
 
     chosen = []
-    if want_open:
+    if all_open:
         # if only a corridor keeps the common bathroom off the living room, use the corridor
         apart_exists = any(not d["touches_living"] for d in pool)
         opened = [d for d in pool if d["open"] and not (apart_exists and d["touches_living"])]
@@ -3096,7 +3788,7 @@ def ranked_designs(inp, all_attached=False):
                 used = [c["sig"][0] for c in chosen]
                 chosen.append(max(fresh, key=lambda d: d["rank"] - 10 * used.count(d["sig"][0])))
     for d in chosen:
-        del d["sig"], d["open"], d["facing"], d["rank"], d["private"], d["touches_living"], d["cramped"]
+        del d["sig"], d["open"], d["facing"], d["rank"], d["touches_living"], d["cramped"]
     return chosen
 
 
@@ -3107,6 +3799,9 @@ def generate_layout(raw_inputs, offset=0, count=3):
     designs = ranked_designs(inp)
     if any(fc["bedrooms"] >= 1 and fc["bathrooms"] == fc["bedrooms"] for fc in inp["floor_configs"]):
         common, private = designs, ranked_designs(inp, all_attached=True)
+        # never mix a design with a walk-through private room in with ones that have none
+        if any(d["private"] for d in common + private):
+            common, private = ([d for d in group if d["private"]] for group in (common, private))
         for d in common:
             d["name"] += " (with common bath)"
         for d in private:
@@ -3118,6 +3813,8 @@ def generate_layout(raw_inputs, offset=0, count=3):
         while common or private:
             designs += [source.pop(0) for source in (common, private) if source]
     designs = designs[:MAX_DESIGNS]
+    for d in designs:
+        d.pop("private", None)
     offset = max(0, int(offset))
     count = max(0, min(MAX_DESIGNS - offset, int(count)))
     options = designs[offset:offset + count]
@@ -3202,8 +3899,20 @@ def validate_layout(data):
         if not has_terrace:
             problems.append(f"floor {inp['floors']}: missing {want_terrace} terrace staircase")
 
-    if inp.get("corridor_preference") == "no" and count("corridor") > 0:
-        problems.append("corridors: user requested no corridor, but layout has corridors")
+    for fc in inp["floor_configs"]:
+        fl = fc["floor"]
+        want_c = fc.get("corridors", 0)
+        got_c = count("corridor", floor=fl) - sum(r.get("lobby", False) and r.get("floor", 1) == fl for r in rooms)
+        if got_c != want_c:
+            problems.append(f"floor {fl} corridors: asked for {want_c}, layout has {got_c}")
+    k_chk = FT_TO_M if inp["unit"] == "ft" else 1.0
+    for c in rooms:
+        if c.get("type") == "corridor":
+            cs, cl = sorted((c["width"] * k_chk, c["height"] * k_chk))
+            if cs > CORRIDOR_MAX_WIDTH_M + 0.05:
+                problems.append(f"{c.get('id', 'corridor')} is too wide ({cs:.2f} m) to be a corridor")
+            if cl / max(cs, 0.01) < CORRIDOR_MIN_ASPECT - 0.05:
+                problems.append(f"{c.get('id', 'corridor')} is too squarish ({cs:.2f} × {cl:.2f} m)")
     if inp["parking_spaces"] > 0:
         got_cars = sum(int(r.get("cars", 1)) for r in rooms if r.get("type") == "garage")
         if got_cars != inp["parking_spaces"]:
@@ -3397,6 +4106,16 @@ def build_floor_svg(data, floor):
                     s.append(f'<polygon points="{p2[0]:.1f},{p2[1]:.1f} {lpt[0]:.1f},{lpt[1]:.1f} '
                              f'{rpt[0]:.1f},{rpt[1]:.1f}" fill="#0f172a"/>')
 
+    corr_rooms = [r for r in rooms if r["type"] == "corridor"]
+    for i, a in enumerate(corr_rooms):
+        for b in corr_rooms[i + 1:]:
+            ov_x0, ov_x1 = max(a["x"], b["x"]), min(a["x"] + a["width"], b["x"] + b["width"])
+            ov_y0, ov_y1 = max(a["y"], b["y"]), min(a["y"] + a["height"], b["y"] + b["height"])
+            if abs(ov_x0 - ov_x1) < 0.03 and ov_y1 - ov_y0 > 0.3:
+                s.append(line(pt(ov_x0, ov_y0 + 0.04), pt(ov_x0, ov_y1 - 0.04), ROOMS["corridor"][1], 3.5))
+            elif abs(ov_y0 - ov_y1) < 0.03 and ov_x1 - ov_x0 > 0.3:
+                s.append(line(pt(ov_x0 + 0.04, ov_y0), pt(ov_x1 - 0.04, ov_y0), ROOMS["corridor"][1], 3.5))
+
     for r in rooms:
         for d in r["doors"]:
             a, b, n = opening_points(r, d)
@@ -3541,6 +4260,16 @@ def render_png(data, floor, path):
                 ha="center", va="center", fontsize=6.5,
                 bbox=dict(boxstyle="round,pad=0.12", facecolor="white", alpha=0.65, edgecolor="none")
                 if r["type"] == "staircase" else None)
+    fl_corrs = [r for r in data["rooms"] if r["floor"] == floor and r["type"] == "corridor"]
+    for i, a in enumerate(fl_corrs):
+        for b in fl_corrs[i + 1:]:
+            ov_x0, ov_x1 = max(a["x"], b["x"]), min(a["x"] + a["width"], b["x"] + b["width"])
+            ov_y0, ov_y1 = max(a["y"], b["y"]), min(a["y"] + a["height"], b["y"] + b["height"])
+            if abs(ov_x0 - ov_x1) < 0.03 and ov_y1 - ov_y0 > 0.3:
+                ax.plot([ov_x0, ov_x0], [ov_y0 + 0.04, ov_y1 - 0.04], color=ROOMS["corridor"][1], lw=3.0, zorder=4)
+            elif abs(ov_y0 - ov_y1) < 0.03 and ov_x1 - ov_x0 > 0.3:
+                ax.plot([ov_x0 + 0.04, ov_x1 - 0.04], [ov_y0, ov_y0], color=ROOMS["corridor"][1], lw=3.0, zorder=4)
+
     for p in (p for p in (data.get("pillars") or []) if floor in (p.get("floors") or [1])):
         pw_u = float(p.get("width", p.get("size", 0.3)))
         ph_u = float(p.get("height", p.get("size", 0.3)))
