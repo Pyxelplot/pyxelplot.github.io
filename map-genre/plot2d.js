@@ -454,6 +454,32 @@ function drawPlan() {
 
   }
 
+  // Keep junctions between connected corridors open (no solid partition line across intersections)
+  const floorCorrs = floorRooms.filter((r) => r.type === "corridor");
+  for (let i = 0; i < floorCorrs.length; i++) {
+    for (let j = i + 1; j < floorCorrs.length; j++) {
+      const a = floorCorrs[i], b = floorCorrs[j];
+      const ox0 = Math.max(a.x, b.x), ox1 = Math.min(a.x + a.width, b.x + b.width);
+      const oy0 = Math.max(a.y, b.y), oy1 = Math.min(a.y + a.height, b.y + b.height);
+      ctx.save();
+      ctx.strokeStyle = ROOM_COLORS.corridor;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "butt";
+      if (Math.abs(ox0 - ox1) < 0.03 && oy1 - oy0 > 0.25) {
+        ctx.beginPath();
+        ctx.moveTo(sx(ox0), sy(oy0 + 0.04));
+        ctx.lineTo(sx(ox0), sy(oy1 - 0.04));
+        ctx.stroke();
+      } else if (Math.abs(oy0 - oy1) < 0.03 && ox1 - ox0 > 0.25) {
+        ctx.beginPath();
+        ctx.moveTo(sx(ox0 + 0.04), sy(oy0));
+        ctx.lineTo(sx(ox1 - 0.04), sy(oy0));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   // Walls go under the doors, windows and labels so they never hide them
   ctx.save();
   ctx.strokeStyle = "#27272a";
@@ -701,7 +727,7 @@ function loadModel(data) {
   setStatus(HINT);
 }
 
-const STORE = "pyxelplot:design:v5";
+const STORE = "pyxelplot:design:v6";
 const THEME_KEY = "pyxelplot:theme";
 if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
 
