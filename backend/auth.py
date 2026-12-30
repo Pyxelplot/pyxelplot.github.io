@@ -118,3 +118,38 @@ def who(token):
 def logout(token):
     with LOCK:
         _run("DELETE FROM sessions WHERE token=?", (_digest(token),))
+
+FEEDBACK_TO = os.environ.get("FEEDBACK_TO", "mbprojects000@gmail.com")
+
+def feedback(data):
+    """E-mail one feedback message to the team, using the same mail settings as the codes."""
+    message = str(data.get("message", "")).strip()
+    reply = str(data.get("email", "")).strip()
+    if not 5 <= len(message) <= 2000:
+        raise ValueError("Write between 5 and 2000 characters.")
+    if reply and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", reply):
+        raise ValueError("Enter a valid e-mail address, or leave it empty.")
+    with LOCK:
+        _limit("feedback", most=20)  # shared limit, so nobody can flood the inbox
+    subject, text = "Pyxelplot feedback", f"From: {reply or 'not given'}\n\n{message}"
+    key = os.environ.get("BREVO_API_KEY")
+    if key:
+        body = {"sender": {"email": os.environ.get("MAIL_FROM", ""), "name": "Pyxelplot"}, "to": [{"email": FEEDBACK_TO}],
+                "subject": subject, "textContent": text}
+        if reply:
+            body["replyTo"] = {"email": reply}
+        req = urllib.request.Request("https://api.brevo.com/v3/smtp/email", json.dumps(body).encode(),
+                                     {"api-key": key, "Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=15).close()
+        return
+    user, password = os.environ.get("SMTP_USER"), os.environ.get("SMTP_PASS")
+    if not (user and password):
+        raise OSError("Mail is not set up.")
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = subject, user, FEEDBACK_TO
+    if reply:
+        msg["Reply-To"] = reply
+    msg.set_content(text)
+    with smtplib.SMTP_SSL(os.environ.get("SMTP_HOST", "smtp.gmail.com"), 465, timeout=15) as s:
+        s.login(user, password)
+        s.send_message(msg)
