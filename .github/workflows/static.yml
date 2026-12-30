@@ -22,11 +22,16 @@ jobs:
         with:
           repository: Pyxelplot/pyxelplot-webs
           path: webs
+      - uses: actions/checkout@v4
+        with:
+          repository: Pyxelplot/pyxelplot-3D_map
+          path: three
       - uses: actions/configure-pages@v5
       - name: Collect the website files
         run: |
           mkdir _site
           cp -r map-genre _site/ && mkdir _site/home && cp webs/*.html webs/*.css webs/*.js _site/home/
+          mkdir _site/3D && cp three/*.html three/*.css three/*.js _site/3D/
           echo '<meta http-equiv="refresh" content="0; url=/home/">' > _site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
