@@ -287,6 +287,13 @@
             "no"
           ],
           "default": "auto"
+        },
+        "corridors": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "default": 1,
+          "description": "Total number of corridors across all floors"
         }
       }
     },
@@ -995,6 +1002,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4
+        },
+        "corridors": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "default": 1,
+          "description": "Number of corridors on this floor (0 to 3)"
         }
       }
     }
