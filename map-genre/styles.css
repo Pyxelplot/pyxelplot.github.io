@@ -95,3 +95,8 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600}
 @keyframes follow{from{offset-distance:0%}to{offset-distance:100%}}
 @media(prefers-reduced-motion:reduce){.sketching .line{animation:none}.sketching .tip{display:none}}
 .stage-actions{display:flex;align-items:center;gap:8px}
+
+/* design cards: every floor side by side */
+.thumb-floors { display: flex; gap: 6px; width: 100%; align-items: flex-end; }
+.thumb-floors > span { flex: 1; min-width: 0; text-align: center; }
+.thumb-floors svg { width: 100%; }

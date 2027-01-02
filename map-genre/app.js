@@ -290,10 +290,17 @@ function renderRoomsTable(rooms, unit) {
 
 const PLAN_FILL = { bathroom: "#eef5f8", balcony: "#eef6ee", garden: "#e4f1dc", garage: "#ececea", staircase: "#f4f4f2", corridor: "#fafaf9" };
 
+// One small drawing per floor, so a card shows the whole house.
 function thumbnail(option) {
+  const floors = [...new Set(option.rooms.map((r) => r.floor))].sort((a, b) => a - b);
+  return `<span class="thumb-floors">${floors.map((f) =>
+    `<span>${floorSketch(option, f)}${floors.length > 1 ? `<small>${f === 1 ? "Ground" : `Floor ${Number(f)}`}</small>` : ""}</span>`).join("")}</span>`;
+}
+
+function floorSketch(option, floor) {
   const { plot_width: w, plot_length: h } = option.summary;
   const sw = w / 150;
-  const rects = option.rooms.filter((r) => r.floor === 1).map((r) => {
+  const rects = option.rooms.filter((r) => r.floor === floor).map((r) => {
     const isExtStair = r.type === "staircase" && r.is_exterior;
     const fill = isExtStair ? "#e0f2fe" : (PLAN_FILL[r.type] || "#ffffff");
     const dash = (isExtStair || r.type === "garden") ? ` stroke-dasharray="${sw * 4},${sw * 2}"` : "";
@@ -303,7 +310,7 @@ function thumbnail(option) {
     }
     return `<rect x="${Number(r.x)}" y="${h - r.y - r.height}" width="${Number(r.width)}" height="${Number(r.height)}" fill="${fill}" stroke="#a1a1aa" stroke-width="${sw / 2}"${dash}/>`;
   }).join("");
-  const f1Corrs = option.rooms.filter((r) => r.floor === 1 && r.type === "corridor");
+  const f1Corrs = option.rooms.filter((r) => r.floor === floor && r.type === "corridor");
   const corrJoins = [];
   for (let i = 0; i < f1Corrs.length; i++) {
     for (let j = i + 1; j < f1Corrs.length; j++) {
@@ -317,10 +324,10 @@ function thumbnail(option) {
       }
     }
   }
-  const walls = (option.walls || []).filter((wl) => wl.floor === 1).map((wl) =>
+  const walls = (option.walls || []).filter((wl) => wl.floor === floor).map((wl) =>
     `<line x1="${Number(wl.x1)}" y1="${h - wl.y1}" x2="${Number(wl.x2)}" y2="${h - wl.y2}" stroke="#27272a" stroke-width="${Number(wl.thickness)}" stroke-linecap="square"/>`).join("");
   const ps = Math.max(w, h) / 60;
-  const dots = (option.pillars || []).filter((p) => (p.floors || [1]).includes(1)).map((p) =>
+  const dots = (option.pillars || []).filter((p) => (p.floors || [1]).includes(floor)).map((p) =>
     `<rect x="${Number(p.x) - ps / 2}" y="${h - Number(p.y) - ps / 2}" width="${ps}" height="${ps}" fill="${p.kind === "transfer" ? "#dc2626" : "#0f172a"}"/>`).join("");
   return `<svg viewBox="0 0 ${Number(w)} ${Number(h)}" aria-hidden="true">${rects}${corrJoins.join("")}${walls}${dots}</svg>`;
 }
@@ -415,6 +422,23 @@ function renderDesign(data) {
   renderRoomsTable(data.rooms, unit);
 }
 
+// Fetch the 3D viewer in the background once the 2D plan is on screen, so "3D view" opens quickly.
+let viewerRequested = false;
+function preload3D() {
+  if (viewerRequested) return;
+  viewerRequested = true;
+  setTimeout(async () => { // leave time for the 2D drawing animation to finish
+    try {
+      const page = new DOMParser().parseFromString(await (await fetch("/3D/")).text(), "text/html");
+      const map = JSON.parse(page.querySelector('script[type="importmap"]').textContent).imports;
+      const add = (rel, href) => document.head.append(Object.assign(document.createElement("link"), { rel, href }));
+      add("modulepreload", map.three);
+      add("modulepreload", `${map["three/addons/"]}controls/OrbitControls.js`);
+      page.querySelectorAll('script[type="module"][src]').forEach((s) => add("prefetch", `/3D/${s.getAttribute("src")}`));
+    } catch {} // the 3D page still loads normally when opened
+  }, 4000);
+}
+
 async function handleGenerate(event) {
   event.preventDefault();
   const btn = el("generateBtn");
@@ -437,6 +461,7 @@ async function handleGenerate(event) {
     saveDesign(data);
     switchTab("plan");
     setStatus("Your plan is ready.", "ok");
+    preload3D();
     checkBackend();
     if (matchMedia("(max-width: 860px)").matches) el("stage").scrollIntoView({ behavior: "smooth" });
   } catch (err) {

@@ -12,7 +12,7 @@
   <script>try{var t=localStorage.getItem("pyxelplot:theme")}catch(e){}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");</script>
   <link rel="icon" type="image/png" href="./logo.png?v=9" />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=13" />
+  <link rel="stylesheet" href="./styles.css?v=14" />
 </head>
 <body>
   <header class="topbar">
@@ -65,14 +65,14 @@
           </div>
           <h3 id="activeFloorTitle">Ground floor</h3>
           <div class="rooms-grid">
-            <label><span>Bedrooms</span><input type="number" id="bedrooms" min="0" max="12" value="3" /></label>
-            <label><span>Bathrooms</span><input type="number" id="bathrooms" min="0" max="10" value="2" /></label>
-            <label><span>Living rooms</span><input type="number" id="living_rooms" min="0" max="4" value="1" /></label>
-            <label><span>Kitchens</span><input type="number" id="kitchens" min="0" max="3" value="1" /></label>
-            <label><span>Dining rooms</span><input type="number" id="dining_rooms" min="0" max="3" value="1" /></label>
-            <label><span>Balconies</span><input type="number" id="balconies" min="0" max="4" value="1" /></label>
-            <label><span>Study rooms</span><input type="number" id="study_rooms" min="0" max="3" value="0" /></label>
-            <label><span>Store rooms</span><input type="number" id="store_rooms" min="0" max="3" value="0" /></label>
+            <label><span>Bedrooms</span><input type="number" id="bedrooms" min="0" max="100" value="3" /></label>
+            <label><span>Bathrooms</span><input type="number" id="bathrooms" min="0" max="100" value="2" /></label>
+            <label><span>Living rooms</span><input type="number" id="living_rooms" min="0" max="100" value="1" /></label>
+            <label><span>Kitchens</span><input type="number" id="kitchens" min="0" max="100" value="1" /></label>
+            <label><span>Dining rooms</span><input type="number" id="dining_rooms" min="0" max="100" value="1" /></label>
+            <label><span>Balconies</span><input type="number" id="balconies" min="0" max="100" value="1" /></label>
+            <label><span>Study rooms</span><input type="number" id="study_rooms" min="0" max="100" value="0" /></label>
+            <label><span>Store rooms</span><input type="number" id="store_rooms" min="0" max="100" value="0" /></label>
             <label id="parkingLabel"><span>Cars to park</span><input type="number" id="cars_to_park" min="0" max="4" value="1" /></label>
             <label><span>Corridors</span><input type="number" id="corridors" min="0" max="3" value="1" /></label>
           </div>
@@ -155,7 +155,7 @@
     </aside>
   </main>
 
-  <script src="./app.js?v=9"></script>
+  <script src="./app.js?v=10"></script>
   <script src="./loader.js?v=1"></script>
 </body>
 </html>
