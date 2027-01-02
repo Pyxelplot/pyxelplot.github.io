@@ -2507,10 +2507,12 @@ def compute_pillars_local(local, U, V, n_floors, inset=0.0):
             reason = "Main corner column"
         else:
             reason = "Frame column on a wall"
+        top = max([1] + [r["floor"] for r in local for a, b, c, d in _room_local_rects(r)
+                         if a - du <= u <= b + du and c - dv <= v <= d + dv])
         pillars.append({
             "u": round(u, 3), "v": round(v, 3), "du": round(du, 3), "dv": round(dv, 3),
             "kind": "corner" if corner else "grid",
-            "top_floor": n_floors, "floors": list(range(1, n_floors + 1)), "grounded": True,
+            "top_floor": top, "floors": list(range(1, top + 1)), "grounded": True,
             "inside_ground_room": inside["type"] if inside else None,
             "reason": reason + ", continuous from Floor 1",
         })
@@ -3552,7 +3554,7 @@ def _balcony_cap(floor_rooms):
 
 # Dining, study, store and balcony are secondary: the living room and bedrooms come first.
 # type: (size that is always fine in m2, largest share of the smallest bedroom / living room)
-SECONDARY_CAPS = {"dining": (9.0, 0.8), "study": (8.0, 0.8), "store": (3.5, 0.35)}
+SECONDARY_CAPS = {"dining": (9.0, 0.8), "study": (8.0, 0.8), "store": (3.5, 0.35), "kitchen": (7.0, 0.8)}
 
 
 def favour_primary_rooms(local):
@@ -4243,7 +4245,8 @@ def planned_designs(inp, box, U, V, all_attached):
     head = max(2.8, CAR_AREA_M2 / sw) if "garage" in floors[0] else 0.0
     out = []
     for name, mixed in (("Hall plan", False), ("Mixed hall and lobby", True)):
-        plans = hall_plan.search(round(U, 3), round(V, 3), tuple(map(tuple, floors)), sw, sd or 0.01, head, mixed)
+        plans = hall_plan.search(round(U, 3), round(V, 3), tuple(map(tuple, floors)), sw, sd or 0.01, head, mixed,
+                                 WALL_M[inp["weather"]])
         if not plans:
             continue
         local = []
@@ -4267,6 +4270,28 @@ def planned_designs(inp, box, U, V, all_attached):
                 design.pop(key, None)
             out.append(design)
     return out
+
+
+def rule_breaks(design, unit):
+    """How many room rules a design breaks: bedrooms of 150 sq ft or more, kitchen, dining, study
+    and store smaller than the smallest bedroom, common bathroom not sharing a wall with the living room."""
+    sq = 1.0 if unit == "ft" else 1 / FT_TO_M ** 2   # room areas to sq ft
+    tol = 0.05 if unit == "ft" else 0.015
+    breaks = 0
+    for f in {r["floor"] for r in design["rooms"]}:
+        rooms = [r for r in design["rooms"] if r["floor"] == f]
+        # drawn sizes include about half a wall on each side
+        clear = lambda r: max(0.0, r["area"] * sq - 0.9 * (r["width"] + r["height"]) * (1.0 if unit == "ft" else 1 / FT_TO_M))
+        beds = [clear(r) for r in rooms if "bedroom" in r["type"]]
+        breaks += sum(a < 145 for a in beds)
+        if beds:
+            breaks += sum(clear(r) > min(beds) for r in rooms if r["type"] in hall_plan.SERVICE)
+        for b in (r for r in rooms if r["type"] == "bathroom" and "Attached" not in r.get("name", r.get("label", ""))):
+            for h in (r for r in rooms if r["type"] == "living_room"):
+                dx = min(b["x"] + b["width"], h["x"] + h["width"]) - max(b["x"], h["x"])
+                dy = min(b["y"] + b["height"], h["y"] + h["height"]) - max(b["y"], h["y"])
+                breaks += (abs(dx) < tol and dy > tol) or (abs(dy) < tol and dx > tol)
+    return int(breaks)
 
 
 def ranked_designs(inp, all_attached=False):
@@ -4390,7 +4415,12 @@ def ranked_designs(inp, all_attached=False):
     for d in chosen:
         del d["sig"], d["open"], d["facing"], d["rank"], d["touches_living"], d["cramped"], d["oversize"], d["small_beds"], d["entry_ok"]
     planned = planned_designs(inp, box, U, V, all_attached)
-    return (planned + chosen)[:MAX_DESIGNS]
+    if planned:
+        chosen = [d for d in chosen if not rule_breaks(d, inp["unit"])]
+    designs = (planned + chosen)[:MAX_DESIGNS]
+    for d in designs:
+        d["rule_breaks"] = rule_breaks(d, inp["unit"])
+    return designs
 
 
 # Bare minimum floor space per room (m2), used only to refuse requests that cannot fit at all.
@@ -4435,9 +4465,17 @@ def generate_layout(raw_inputs, offset=0, count=3):
         while common or private:
             designs += [source.pop(0) for source in (common, private) if source]
     designs = designs[:MAX_DESIGNS]
-    designs.sort(key=lambda d: -d["score"])  # best score is shown first
+    # designs that follow the room rules are shown first, then by score
+    designs.sort(key=lambda d: (d["rule_breaks"], -d["score"]))
+    if designs and not designs[0]["rule_breaks"]:
+        designs = [d for d in designs if not d["rule_breaks"]]
     for d in designs:
         d.pop("private", None)
+    for d in designs:
+        if d.get("rule_breaks"):
+            d["summary"].setdefault("warnings", []).append(
+                "This plot is too tight for every room rule (150 sq ft bedrooms, smaller kitchen/dining/study/store, "
+                "common bathroom away from the living room). Use a bigger plot, more floors or fewer rooms.")
     offset = max(0, int(offset))
     count = max(0, min(MAX_DESIGNS - offset, int(count)))
     options = designs[offset:offset + count]
