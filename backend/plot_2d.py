@@ -1412,6 +1412,99 @@ def limit_balconies(rooms, U, V):
                 r["ext_front"], r["ext_back"] = r["v0"] < 1e-6, abs(r["v1"] - V) < 1e-6
 
 
+ROOM_PRIORITY = {"living_room": 0, "suite_master": 1, "master_bedroom": 1, "suite_bed": 2, "bedroom": 2,
+                 "kitchen": 3, "dining": 4, "study": 5}
+
+
+def rank_rooms(rooms):
+    """Give the largest spaces on each floor to the most important rooms."""
+    def area(r):
+        return (r["u1"] - r["u0"]) * (r["v1"] - r["v0"])
+
+    for floor in {r["floor"] for r in rooms}:
+        # the ground-floor living room doubles as the entrance, so it stays where it is
+        slots = [r for r in rooms if r["floor"] == floor and r["type"] in ROOM_PRIORITY
+                 and not r.get("local_rects") and not (r["type"] == "living_room" and (floor == 1 or r.get("hall")))]
+        kinds = sorted(({k: r.pop(k) for k in ("type", "extra") if k in r} for r in slots),
+                       key=lambda d: ROOM_PRIORITY[d["type"]])
+        for slot, kind in zip(sorted(slots, key=area, reverse=True), kinds):
+            slot.update(kind)
+
+
+def wrap_ensuites(rooms, U, V):
+    """Give the space beside an attached bathroom to its bedroom, which becomes L-shaped."""
+    for d in [r for r in rooms if r["type"] == "dressing" and r.get("to") == "bedroom" and "suite" in r]:
+        mates = [r for r in rooms if r["floor"] == d["floor"] and r.get("suite") == d["suite"] and r is not d]
+        bed = next((r for r in mates if "bedroom" in r["type"]), None)
+        bath = next((r for r in mates if r["type"] == "bathroom"), None)
+        if not bed or not bath or d.get("local_rects"):
+            continue
+        _merge_rect_into_room(bed, (d["u0"], d["u1"], d["v0"], d["v1"]), U, V)
+        bath["via"] = bath["to"] = "bedroom"
+        rooms.remove(d)
+
+
+def tidy_spare_space(rooms, U, V):
+    """Keep bathrooms small and fill blank strips, favouring living rooms and bedrooms."""
+    primary = ("living_room", "master_bedroom", "bedroom", "kitchen")
+
+    def shared(a, b):
+        u = min(a[1], b[1]) - max(a[0], b[0])
+        v = min(a[3], b[3]) - max(a[2], b[2])
+        if abs(a[1] - b[0]) < 1e-3 or abs(a[0] - b[1]) < 1e-3:
+            return v
+        return u if abs(a[3] - b[2]) < 1e-3 or abs(a[2] - b[3]) < 1e-3 else 0.0
+
+    # an L-shaped bathroom passes its extra leg to a primary room
+    for bath in [r for r in rooms if r["type"] == "bathroom" and r.get("local_rects")]:
+        rects = sorted(bath["local_rects"], key=lambda c: (c[1] - c[0]) * (c[3] - c[2]))
+        keep = next((c for c in rects if min(c[1] - c[0], c[3] - c[2]) >= 1.2
+                     and max(c[1] - c[0], c[3] - c[2]) >= 1.8), None)
+        if not keep:
+            continue
+        takers = []
+        for extra in [c for c in rects if c != keep]:
+            near = [r for p in primary for r in rooms if r["floor"] == bath["floor"] and r["type"] == p
+                    and any(shared(c, extra) >= 0.9 for c in _room_local_rects(r))]
+            takers.append((near[0] if near else None, extra))
+        if all(t for t, _ in takers):
+            bath["u0"], bath["u1"], bath["v0"], bath["v1"] = keep
+            bath.pop("local_rects")
+            for room, extra in takers:
+                _merge_rect_into_room(room, extra, U, V)
+
+    # an oversized rectangular bathroom hands its far end to the primary room next to it
+    for bath in [r for r in rooms if r["type"] == "bathroom" and not r.get("local_rects")]:
+        w, d = bath["u1"] - bath["u0"], bath["v1"] - bath["v0"]
+        if w * d <= 8.0:
+            continue
+        lo, hi, across = ("u0", "u1", d) if w > d else ("v0", "v1", w)
+        keep = max(2.1, 5.5 / across)
+        for side, far in ((hi, lo), (lo, hi)):
+            cut = bath[far] + keep if side == hi else bath[far] - keep
+            spare = [bath["u0"], bath["u1"], bath["v0"], bath["v1"]]
+            spare[("u0", "u1", "v0", "v1").index(far)] = cut
+            room = next((r for p in primary for r in rooms if r["floor"] == bath["floor"] and r["type"] == p
+                         and any(shared(c, spare) >= across - 1e-3 for c in _room_local_rects(r))), None)
+            if room:
+                bath[side] = cut
+                _merge_rect_into_room(room, tuple(spare), U, V)
+                break
+
+    # stretch a primary room into any completely empty strip beside it
+    for kind in primary:
+        for r in [r for r in rooms if r["type"] == kind and not r.get("local_rects")]:
+            for lo, hi, o0, o1, end in (("u0", "u1", "v0", "v1", U), ("v0", "v1", "u0", "u1", V)):
+                i, j = (0, 2) if lo == "u0" else (2, 0)
+                others = [c for x in rooms if x is not r and x["floor"] == r["floor"] for c in _room_local_rects(x)]
+                beside = [c for c in others if min(c[j + 1], r[o1]) - max(c[j], r[o0]) > 0.02]
+                for side, limit in ((hi, min([c[i] for c in beside if c[i] >= r[hi] - 1e-3], default=end)),
+                                    (lo, max([c[i + 1] for c in beside if c[i + 1] <= r[lo] + 1e-3], default=0.0))):
+                    # only narrow gaps between rooms; larger areas are yards or open roof by design
+                    if 0.05 < abs(limit - r[side]) <= 2.5 and 1e-3 < limit < end - 1e-3:
+                        r[side] = limit
+
+
 def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", ratio=0.5, zoned=False,
                  all_attached=False, bath_pos="", branch_side=1,
                  across=False):
@@ -2110,9 +2203,12 @@ def layout_local(inp, U, V, mirror, flip_public, flip_private, plan="central", r
                 r["exterior_side"] = "right"
         extra_spares = [(fl, (U - su1, U - su0, sv0, sv1)) for fl, (su0, su1, sv0, sv1) in extra_spares]
 
+    rank_rooms(rooms)
     rooms = lift_undersized(enforce_room_ratios(fit_bathrooms(split_suites(rooms))))
     rooms = reclaim_unused_spaces(rooms, U, V, extra_spares)
+    wrap_ensuites(rooms, U, V)
     limit_balconies(rooms, U, V)
+    tidy_spare_space(rooms, U, V)
     return rooms, tight
 
 def add_stair_lobbies(rooms):
@@ -2686,7 +2782,8 @@ def stair_plan_details(r, inp, box, k):
         return {"treads": treads, "landings": landings, "divider": divider, "arrow": arrow}
 
     fw = r.get("footprint_w_m", rw)
-    if not r.get("is_exterior") and rw > fw + 0.05:
+    # widen the flights to fill the stair room, unless the room is very wide
+    if not r.get("is_exterior") and rw > fw + 0.05 and rw > 4.4:
         if r.get("ext_left") and not r.get("ext_right"):
             su0, su1 = u1 - fw, u1
         elif r.get("ext_right") and not r.get("ext_left"):
@@ -3572,6 +3669,7 @@ def build_design(inp, box, U, V, local, tight, trim_mode="both"):
 
     if not any(r.get("planned") for r in local):   # hall plans are already sized
         merge_extra_stores(local, inp, U, V)
+        tidy_spare_space(local, U, V)  # merging stores can enlarge a bathroom again
         trim_corridors(local, inp, U, V, trim_mode=trim_mode)
         align_corridor_doors(local)
         favour_primary_rooms(local)
