@@ -3902,7 +3902,9 @@ def build_design(inp, box, U, V, local, tight, trim_mode="both"):
              - 8 * sum(w.startswith("Vastu") for w in warnings)
              - 30 * sum(r["area"] for r in rooms if r["type"] == "staircase") / max(floor_area, 0.01)
              - 5 * len(garage_pillars) - 1 * len(gnd_room_pillars))
-    return {"score": max(0, round(score)), "rank": score, "private": not through and not unreachable,
+    comfort, small_beds, entry_ok = comfort_penalty(local, V)
+    score -= comfort
+    return {"small_beds": small_beds, "entry_ok": entry_ok, "score": max(0, round(score)), "rank": score, "private": not through and not unreachable,
             "oversize": oversize, "touches_living": touches_living, "cramped": len(small), "summary": summary, "rooms": rooms, "pillars": pillars,
             "walls": design["walls"], "facing": facing}
 
@@ -3952,6 +3954,136 @@ def flip_beside_stair(local):
             r["ext_front"], r["ext_back"] = r.get("ext_back", False), r.get("ext_front", False)
         moved = True
     return out if moved else None
+
+
+MIN_BEDROOM_M2 = 110 * FT_TO_M ** 2   # 110 sq ft
+ENTRY_TYPES = {"living_room", "garden", "corridor"}
+BEDROOMS = ("bedroom", "master_bedroom")
+
+
+def _sides(r):
+    a, b = r["u1"] - r["u0"], r["v1"] - r["v0"]
+    return max(a, b) / max(min(a, b), 0.01), a * b
+
+
+def _entry_ok(local):
+    """The front edge of the ground floor shows a living room, garden or corridor."""
+    ground = [r for r in local if r["floor"] == 1 and r["type"] != "garage" and not r.get("is_exterior")]
+    if not any(r["type"] in ENTRY_TYPES for r in ground):
+        return not ground
+    front = min(r["v0"] for r in ground)
+    return any(r["type"] in ENTRY_TYPES and r["v0"] < front + 0.1 for r in ground)
+
+
+def comfort_penalty(local, V):
+    """Ranking cost for small or long rooms, a big kitchen, a poor entrance and rear stairs."""
+    cost, small = 0.0, 0
+    for r in local:
+        t = r["type"]
+        shape, area = _sides(r)
+        if t in BEDROOMS:
+            cost += 30.0 * max(0.0, shape - 1.2)
+            if area < MIN_BEDROOM_M2 - 0.05:
+                small += 1
+                cost += 10.0 + 6.0 * (MIN_BEDROOM_M2 - area)
+        elif t == "bathroom":
+            cost += 15.0 * max(0.0, shape - 2.0)
+        elif t in ("living_room", "garden"):
+            cost += 12.0 * max(0.0, shape - 1.7)
+        elif t == "kitchen":
+            beds = [_sides(b)[1] for b in local if b["floor"] == r["floor"] and b["type"] in BEDROOMS]
+            if beds:
+                cost += 30.0 * max(0.0, area / max(min(beds), 0.01) - 0.9)
+        elif t == "staircase" and not r.get("is_exterior"):
+            cost += 30.0 * r["v0"] / max(V, 0.01)
+    entry = _entry_ok(local)
+    return cost + (0.0 if entry else 40.0), small, entry
+
+
+def _swap(local, i, j):
+    out = _copy_rooms(local)
+    out[i]["type"], out[j]["type"] = out[j]["type"], out[i]["type"]
+    return out
+
+
+def comfort_variants(local):
+    """Extra layouts to rank: a big kitchen trades places (or floor space) with a small bedroom,
+    and the living room moves to the entrance. Rooms of an attached-bathroom suite never change
+    use, so every bathroom stays with its bedroom. build_design then checks doors and privacy."""
+    def free(r):
+        return "suite" not in r and not r.get("local_rects")
+
+    out = []
+    for i, k in enumerate(local):
+        if k["type"] != "kitchen" or not free(k):
+            continue
+        for j, b in enumerate(local):
+            if b["type"] not in BEDROOMS or b["floor"] != k["floor"] or _sides(k)[1] <= _sides(b)[1]:
+                continue
+            if free(b):
+                swapped = _swap(local, i, j)
+                out.append(swapped)
+                # bring the dining room along, next to the kitchen's new place
+                for d, dining in enumerate(swapped):
+                    if dining["type"] != "dining" or dining["floor"] != k["floor"] or not free(dining):
+                        continue
+                    if _shared_walls(dining, swapped[j], 0.8):
+                        continue
+                    for m, near in enumerate(swapped):
+                        if (m != j and near["floor"] == k["floor"] and free(near)
+                                and near["type"] in ("study", "store", "living_room", "bedroom")
+                                and _shared_walls(near, swapped[j], 0.8)):
+                            out.append(_swap(swapped, d, m))
+                            break
+            # same column, touching: move the shared wall so the bedroom gains the spare depth
+            width = k["u1"] - k["u0"]
+            if abs(k["u0"] - b["u0"]) < 0.02 and abs(k["u1"] - b["u1"]) < 0.02 and width > 0.5:
+                keep = max(ROOMS["kitchen"][2], 7.5 / width)
+                spare = min((k["v1"] - k["v0"]) - keep, (_sides(k)[1] - _sides(b)[1]) / (2 * width))
+                if spare > 0.15:
+                    shifted = _copy_rooms(local)
+                    if abs(k["v1"] - b["v0"]) < 0.02:
+                        shifted[i]["v1"] -= spare
+                        shifted[j]["v0"] -= spare
+                        out.append(shifted)
+                    elif abs(b["v1"] - k["v0"]) < 0.02:
+                        shifted[i]["v0"] += spare
+                        shifted[j]["v1"] += spare
+                        out.append(shifted)
+    # a long bedroom hands its spare depth to the living, dining or study room touching it
+    evened, changed = _copy_rooms(local), False
+    for bed in (r for r in evened if r["type"] in BEDROOMS and free(r)):
+        width = bed["u1"] - bed["u0"]
+        spare = (bed["v1"] - bed["v0"]) - max(1.2 * width, MIN_BEDROOM_M2 / max(width, 0.1))
+        if spare < 0.3:
+            continue
+        for r in evened:
+            if (r["type"] not in ("living_room", "dining", "study") or r["floor"] != bed["floor"]
+                    or r.get("local_rects") or abs(r["u0"] - bed["u0"]) > 0.02 or abs(r["u1"] - bed["u1"]) > 0.02):
+                continue
+            if abs(r["v1"] - bed["v0"]) < 0.02:
+                r["v1"] += spare
+                bed["v0"] += spare
+            elif abs(bed["v1"] - r["v0"]) < 0.02:
+                r["v0"] -= spare
+                bed["v1"] -= spare
+            else:
+                continue
+            changed = True
+            break
+    if changed:
+        out.insert(0, evened)
+    ground = [r for r in local if r["floor"] == 1 and r["type"] != "garage" and not r.get("is_exterior")]
+    if ground and not _entry_ok(local):
+        front = min(r["v0"] for r in ground)
+        for i, liv in enumerate(local):
+            if liv["type"] != "living_room" or liv["floor"] != 1 or not free(liv):
+                continue
+            for j, r in enumerate(local):
+                if (r["floor"] == 1 and r["v0"] < front + 0.1 and free(r)
+                        and r["type"] in ("bedroom", "master_bedroom", "kitchen", "dining", "study", "store")):
+                    out.append(_swap(local, i, j))
+    return out[:4]
 
 
 def living_room_penalty(design, unit):
@@ -4038,6 +4170,7 @@ def ranked_designs(inp, all_attached=False):
                             continue
                         variants = [v for v in (local, stair_to_front(local)) if v]
                         variants += [w for w in map(flip_beside_stair, variants) if w]
+                        variants += [w for v in list(variants) for w in comfort_variants(v)]
                         for local in variants:
                             key = (tight, trim_mode, frozenset(
                                 (r["floor"], r["type"], round(r["u0"], 2), round(r["u1"], 2),
@@ -4058,6 +4191,11 @@ def ranked_designs(inp, all_attached=False):
     # Layouts that keep bedrooms, kitchen and bathrooms private always come first.
     private = [d for d in pool if d["private"]]
     pool = private or pool
+
+    # A proper entrance first, then as few bedrooms under 110 sq ft as the plot allows.
+    pool = [d for d in pool if d["entry_ok"]] or pool
+    fewest_small = min((d["small_beds"] for d in pool), default=0)
+    pool = [d for d in pool if d["small_beds"] == fewest_small]
 
     # Drop layouts with much bigger secondary rooms than necessary, as long as enough others remain.
     least = min((d["oversize"] for d in pool), default=0)
@@ -4094,7 +4232,7 @@ def ranked_designs(inp, all_attached=False):
                 used = [c["sig"][0] for c in chosen]
                 chosen.append(max(fresh, key=lambda d: d["rank"] - 10 * used.count(d["sig"][0])))
     for d in chosen:
-        del d["sig"], d["open"], d["facing"], d["rank"], d["touches_living"], d["cramped"], d["oversize"]
+        del d["sig"], d["open"], d["facing"], d["rank"], d["touches_living"], d["cramped"], d["oversize"], d["small_beds"], d["entry_ok"]
     return chosen
 
 
