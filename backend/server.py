@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 import json
+from functools import lru_cache
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 import mimetypes
 import auth
-from plot_2d import generate_layout, generate_plots
+from plot_2d import MAX_DESIGNS, generate_layout, generate_plots
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR.parent / "map-genre"
@@ -50,7 +51,20 @@ def generate_design(raw_payload):
     data = raw_payload if isinstance(raw_payload, dict) else {}
     offset = max(0, int(data.get("option_offset") or 0))
     count = min(3, max(1, int(data.get("option_count") or 3)))
-    return generate_layout(data, offset, count)
+    inputs = {k: v for k, v in data.items() if k not in ("option_offset", "option_count")}
+    result = _all_designs(json.dumps(inputs, sort_keys=True))
+    options = result["options"][offset:offset + count]
+    reply = {"input": result["input"], "options": options,
+             "has_more": offset + len(options) < len(result["options"])}
+    if options:
+        reply.update({k: options[0][k] for k in ("walls", "summary", "rooms", "pillars")})
+    return reply
+
+
+@lru_cache(maxsize=8)
+def _all_designs(inputs_json):
+    """Every design for one set of inputs, kept so "more designs" needs no second run."""
+    return generate_layout(json.loads(inputs_json), 0, MAX_DESIGNS)
 
 
 def payload_offset(payload):
@@ -181,9 +195,10 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError) as exc:
             self._send_json(400, {"error": str(exc)})
             return
-        if result["options"] and not payload_offset(payload):
-            save_output(result)
         self._send_json(200, result)
+        # A local copy for development only. The live site never reads it, and drawing it is slow.
+        if result["options"] and not payload_offset(payload) and not os.environ.get("RENDER"):
+            save_output(result)
 
 
 if __name__ == "__main__":

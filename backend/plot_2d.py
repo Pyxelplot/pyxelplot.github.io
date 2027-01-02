@@ -100,15 +100,17 @@ CORRIDOR_MIN_WIDTH_M = 0.85
 CORRIDOR_MAX_WIDTH_M = 1.35
 CORRIDOR_MIN_LENGTH_M = 1.5
 CORRIDOR_MIN_ASPECT = 1.35
+MAX_PER_TYPE = 100          # rooms of one type on one floor
+MAX_FLOORS = 5
 FLOOR_ROOM_SPECS = {
-    "bedrooms":       (3, 2, 0, 12),
-    "bathrooms":      (2, 1, 0, 10),
-    "living_rooms":   (1, 0, 0, 4),
-    "kitchens":       (1, 0, 0, 3),
-    "dining_rooms":   (1, 0, 0, 3),
-    "balconies":      (1, 1, 0, 4),
-    "study_rooms":    (0, 0, 0, 3),
-    "store_rooms":    (0, 0, 0, 3),
+    "bedrooms":       (3, 2, 0, MAX_PER_TYPE),
+    "bathrooms":      (2, 1, 0, MAX_PER_TYPE),
+    "living_rooms":   (1, 0, 0, MAX_PER_TYPE),
+    "kitchens":       (1, 0, 0, MAX_PER_TYPE),
+    "dining_rooms":   (1, 0, 0, MAX_PER_TYPE),
+    "balconies":      (1, 1, 0, MAX_PER_TYPE),
+    "study_rooms":    (0, 0, 0, MAX_PER_TYPE),
+    "store_rooms":    (0, 0, 0, MAX_PER_TYPE),
     "parking_spaces": (1, 0, 0, 4),
     "corridors":      (1, 1, 0, 3),
 }
@@ -117,10 +119,10 @@ FLOOR_ROOM_SPECS = {
 NUMBERS = {
     "plot_width": (12, 3, None), "plot_length": (15, 3, None),
     "slope_angle_deg": (0, 0, 45),
-    "bedrooms": (3, 0, 30), "bathrooms": (2, 0, 25), "floors": (1, 1, 5),
-    "living_rooms": (1, 0, 12), "kitchens": (1, 0, 10), "parking_spaces": (1, 0, 4),
-    "dining_rooms": (1, 0, 10), "balconies": (1, 0, 16),
-    "study_rooms": (0, 0, 10), "store_rooms": (0, 0, 10), "corridors": (1, 0, 15),
+    "bedrooms": (3, 0, MAX_PER_TYPE * MAX_FLOORS), "bathrooms": (2, 0, MAX_PER_TYPE * MAX_FLOORS), "floors": (1, 1, 5),
+    "living_rooms": (1, 0, MAX_PER_TYPE * MAX_FLOORS), "kitchens": (1, 0, MAX_PER_TYPE * MAX_FLOORS), "parking_spaces": (1, 0, 4),
+    "dining_rooms": (1, 0, MAX_PER_TYPE * MAX_FLOORS), "balconies": (1, 0, MAX_PER_TYPE * MAX_FLOORS),
+    "study_rooms": (0, 0, MAX_PER_TYPE * MAX_FLOORS), "store_rooms": (0, 0, MAX_PER_TYPE * MAX_FLOORS), "corridors": (1, 0, 15),
     "setback_front": (DEFAULT_BUFFER_M, 0, None), "setback_rear": (DEFAULT_BUFFER_M, 0, None),
     "setback_left": (DEFAULT_BUFFER_M, 0, None), "setback_right": (DEFAULT_BUFFER_M, 0, None),
     "wall_height": (3.0, 2.4, None),
@@ -2336,26 +2338,40 @@ def compute_pillars_local(local, U, V, n_floors, inset=0.0):
         return pt_[0] < 0.02 or pt_[0] > U - 0.02 or pt_[1] < 0.02 or pt_[1] > V - 0.02
 
     chosen = [(u, v) for u in (0.0, round(U, 3)) for v in (0.0, round(V, 3))]
-    gap = {}
+
+    spots = {}  # where a column may stand; the same points are offered several times
+
+    def ok(p):
+        if p not in spots:
+            spots[p] = allowed(*p)
+        return spots[p]
 
     def take(points, reach):
-        points = sorted(p for p in points if allowed(*p))
-        for p in points:
-            gap[p] = min(math.dist(p, c) for c in chosen)
-        while points:
-            best = max(points, key=lambda p: gap[p])
-            if gap[best] <= reach:
-                return
+        # A point already within reach of a column can never be picked, so it is dropped at once.
+        gap = {}
+        for p in sorted(p for p in points if ok(p)):
+            d = min(math.dist(p, c) for c in chosen)
+            if d > reach:
+                gap[p] = d
+        while gap:
+            best = max(gap, key=gap.__getitem__)
             spot = best
             if best not in corners:  # slide to a room corner nearby if there is a free one
-                near = [c for c in corners if math.dist(c, best) <= 1.8 and allowed(*c)
+                near = [c for c in corners if math.dist(c, best) <= 1.8 and ok(c)
                         and min(math.dist(c, q) for q in chosen) >= 1.8]
                 if near:
                     spot = min(near, key=lambda c: math.dist(c, best))
             chosen.append(spot)
-            for p in points:
-                gap[p] = min(gap[p], math.dist(p, spot))
-            gap[best] = 0.0
+            covered = []
+            for p, d in gap.items():
+                nd = math.dist(p, spot)
+                if nd < d:
+                    gap[p] = nd
+                    if nd <= reach:
+                        covered.append(p)
+            for p in covered:
+                del gap[p]
+            gap.pop(best, None)
 
     # Corners may be spaced a little closer than mid-wall points, so columns prefer them.
     take([p for p in corners if on_edge(p)], PILLAR_REACH_M)
@@ -3402,6 +3418,135 @@ def add_walls(design, inp):
     design["walls"] = list(walls.values())
 
 
+# A balcony may only be large when the rooms people live in are large too (all m2).
+ROOMY_M2 = 14.0             # smallest bedroom / living room from here up: no balcony limit
+BALCONY_SMALL_M2 = 4.5      # a balcony this size is always fine
+BALCONY_SHARE = 0.55        # otherwise at most this share of the smallest bedroom / living room
+BALCONY_MIN_SIDE_M = 1.2
+# rooms that can absorb the space trimmed off a secondary room
+BALCONY_TAKERS = {"bedroom", "master_bedroom", "living_room", "kitchen", "dressing"}
+
+
+def _area(r):
+    return sum((u1 - u0) * (v1 - v0) for u0, u1, v0, v1 in _room_local_rects(r))
+
+
+def _balcony_cap(floor_rooms):
+    """Largest balcony (m2) that suits a floor's rooms, or None when the rooms are roomy enough."""
+    main = [_area(r) for r in floor_rooms if r["type"] in ("bedroom", "master_bedroom", "living_room")]
+    if not main or min(main) >= ROOMY_M2:
+        return None
+    return max(BALCONY_SMALL_M2, BALCONY_SHARE * min(main))
+
+
+# Dining, study, store and balcony are secondary: the living room and bedrooms come first.
+# type: (size that is always fine in m2, largest share of the smallest bedroom / living room)
+SECONDARY_CAPS = {"dining": (9.0, 0.8), "study": (8.0, 0.8), "store": (3.5, 0.35)}
+
+
+def favour_primary_rooms(local):
+    """Where a dining room, study or store got a bigger space than the living room or a bedroom,
+    swap their uses. Only rooms with the same access rules are swapped, so privacy is unchanged."""
+    swaps = (("dining", ("living_room",)), ("study", ("bedroom", "master_bedroom")),
+             ("store", ("bedroom", "master_bedroom", "study")))
+    for second, primaries in swaps:
+        for s in [r for r in local if r["type"] == second and "suite" not in r]:
+            others = [r for r in local if r["floor"] == s["floor"] and r["type"] in primaries and "suite" not in r]
+            if not others:
+                continue
+            smallest = min(others, key=_area)
+            if _area(s) > _area(smallest) + 0.5:
+                s["type"], smallest["type"] = smallest["type"], s["type"]
+
+
+def secondary_excess(local):
+    """Total m2 by which secondary rooms are too big for the rooms on their floor."""
+    total = balcony_excess(local)
+    for r in (r for r in local if r["type"] in SECONDARY_CAPS):
+        cap = _secondary_cap(r["type"], [x for x in local if x["floor"] == r["floor"]])
+        if cap is not None:
+            total += max(0.0, _area(r) - cap - 0.3)
+    return total
+
+
+def _secondary_cap(kind, floor_rooms):
+    if kind == "balcony":
+        return _balcony_cap(floor_rooms)
+    main = [_area(r) for r in floor_rooms if r["type"] in ("bedroom", "master_bedroom", "living_room")]
+    if not main:
+        return None
+    fine, share = SECONDARY_CAPS[kind]
+    return max(fine, share * min(main))
+
+
+def balcony_excess(local):
+    """Total m2 by which balconies are too big for the rooms on their floor."""
+    total = 0.0
+    for bal in (r for r in local if r["type"] == "balcony"):
+        cap = _balcony_cap([r for r in local if r["floor"] == bal["floor"]])
+        if cap is not None:
+            total += max(0.0, _area(bal) - cap - 0.3)
+    return total
+
+
+def trim_secondary_rooms(local, U, V):
+    """Trim oversized secondary rooms and give that space to the rooms next to them.
+    An L-shaped room is trimmed one rectangle at a time."""
+    def touching(a, b):
+        du = min(a[1], b[1]) - max(a[0], b[0])
+        dv = min(a[3], b[3]) - max(a[2], b[2])
+        return (abs(du) < 1e-4 and dv >= 0.6) or (abs(dv) < 1e-4 and du >= 0.6)
+
+    for bal in [r for r in local if r["type"] == "balcony" or r["type"] in SECONDARY_CAPS]:
+        floor = [r for r in local if r["floor"] == bal["floor"] and r is not bal]
+        for _ in range(8):  # one side at a time until the balcony fits
+            cap = _secondary_cap(bal["type"], floor)
+            if cap is None:
+                break
+            excess = _area(bal) - cap
+            if excess <= 0.3:
+                break
+            parts = list(_room_local_rects(bal))
+            cuts = []
+            for i, part in enumerate(parts):
+                rest = parts[:i] + parts[i + 1:]
+                # (moving edge, opposite edge, span edges, neighbour's matching edge, house limit)
+                for edge, other, lo, hi, match, limit in ((1, 0, 2, 3, 0, U), (0, 1, 2, 3, 1, 0.0),
+                                                          (3, 2, 0, 1, 2, V), (2, 3, 0, 1, 3, 0.0)):
+                    if abs(part[edge] - limit) < 1e-4:
+                        continue  # this is an outer face of the house
+                    depth, span = abs(part[edge] - part[other]), part[hi] - part[lo]
+                    keep = max(BALCONY_MIN_SIDE_M, depth - excess / span)
+                    if depth - keep < 0.25:
+                        continue
+                    new = part[other] + keep if part[edge] > part[other] else part[other] - keep
+                    trimmed = list(part)
+                    trimmed[edge] = new
+                    if rest and not any(touching(trimmed, q) for q in rest):
+                        continue  # the room must stay in one piece
+                    pieces, covered = [], 0.0
+                    for n in floor:
+                        for rect in _room_local_rects(n):
+                            o0, o1 = max(rect[lo], part[lo]), min(rect[hi], part[hi])
+                            if abs(rect[match] - part[edge]) > 1e-4 or o1 - o0 < 1e-4:
+                                continue
+                            if n["type"] in BALCONY_TAKERS and o1 - o0 >= 0.6:
+                                cut = sorted((new, part[edge]))
+                                pieces.append((n, (*cut, o0, o1) if edge < 2 else (o0, o1, *cut)))
+                                covered += o1 - o0
+                    if pieces and covered >= span - 0.02:  # never leave a hole in the plan
+                        cuts.append(((depth - keep) * span, i, tuple(trimmed), pieces))
+            if not cuts:
+                break
+            _, i, trimmed, pieces = max(cuts, key=lambda c: c[0])
+            parts[i] = trimmed
+            bal["u0"], bal["u1"], bal["v0"], bal["v1"] = max(parts, key=lambda q: (q[1] - q[0]) * (q[3] - q[2]))
+            if len(parts) > 1:
+                bal["local_rects"] = parts
+            for n, piece in pieces:
+                _merge_rect_into_room(n, piece, U, V)
+
+
 def build_design(inp, box, U, V, local, tight, trim_mode="both"):
     """Turn one local layout into output rooms, pillars, warnings and summary."""
     unit = inp["unit"]
@@ -3414,6 +3559,8 @@ def build_design(inp, box, U, V, local, tight, trim_mode="both"):
     merge_extra_stores(local, inp, U, V)
     trim_corridors(local, inp, U, V, trim_mode=trim_mode)
     align_corridor_doors(local)
+    favour_primary_rooms(local)
+    trim_secondary_rooms(local, U, V)
     pillars_local = compute_pillars_local(local, U, V, inp["floors"], WALL_M[inp["weather"]][0] / 2)
     plan_doors(local, pillars_local, U, V)
 
@@ -3746,6 +3893,8 @@ def build_design(inp, box, U, V, local, tight, trim_mode="both"):
             bath_pen += 3 * max(0.0, r["area"] * to_m2 - 7)
         elif "bedroom" in r["type"]:
             bath_pen += max(0.0, r["area"] * to_m2 - 24)
+    oversize = secondary_excess(local)
+    bath_pen += min(40.0, 1.5 * oversize)
     score = (100 - bath_pen - 10 * facing - 60 * through - 200 * len(unreachable) - 25 * tight - 12 * unfit_stairs
              - 8 * len(small) - 6 * dark - ratio_pen - bed_sq_pen - corr_shape_pen - full_span_pen
              - 8 * sum(max(0, s - 1.6) for s in shapes) / max(len(shapes), 1)
@@ -3754,7 +3903,7 @@ def build_design(inp, box, U, V, local, tight, trim_mode="both"):
              - 30 * sum(r["area"] for r in rooms if r["type"] == "staircase") / max(floor_area, 0.01)
              - 5 * len(garage_pillars) - 1 * len(gnd_room_pillars))
     return {"score": max(0, round(score)), "rank": score, "private": not through and not unreachable,
-            "touches_living": touches_living, "cramped": len(small), "summary": summary, "rooms": rooms, "pillars": pillars,
+            "oversize": oversize, "touches_living": touches_living, "cramped": len(small), "summary": summary, "rooms": rooms, "pillars": pillars,
             "walls": design["walls"], "facing": facing}
 
 
@@ -3767,6 +3916,11 @@ def difference(a, b):
     return 1 - max(len(x & y), len(x & swapped)) / max(len(x), len(y), 1)
 
 
+def _copy_rooms(rooms):
+    """Copy a layout: much faster than copy.deepcopy, and enough for flat room dicts."""
+    return [{k: (v.copy() if isinstance(v, (list, dict)) else v) for k, v in r.items()} for r in rooms]
+
+
 def flip_beside_stair(local):
     """Same layout with the column beside the inside stair flipped front to back, or None.
     This can bring the living room level with the stair, across the corridor from it."""
@@ -3774,7 +3928,7 @@ def flip_beside_stair(local):
     if not stairs:
         return None
     u0, u1 = stairs[0]["u0"], stairs[0]["u1"]
-    out = copy.deepcopy(local)
+    out = _copy_rooms(local)
     column = [r for r in out if r.get("col") is not None and r["type"] != "garage"
               and (r["u0"] >= u1 - 0.02 or r["u1"] <= u0 + 0.02)]
     if not any(r["type"] == "living_room" for r in column):
@@ -3871,11 +4025,13 @@ def ranked_designs(inp, all_attached=False):
     pool, flags, built = [], (False, True), set()
     inside_stair = ((inp["floors"] > 1 and inp["stair_main_location"] == "inside")
                     or inp["stair_terrace_location"] == "inside")
-    for name, plan, ratio, zoned, trim_mode, bside in plans:
+    many = sum(fc[key] for fc in inp["floor_configs"] for key in LEAST_AREA_M2) > MANY_ROOMS
+    flips, baths_at = ((False,), ("",)) if many else (flags, ("", "mid", "last"))
+    for name, plan, ratio, zoned, trim_mode, bside in (plans[:4] if many else plans):
         for mirror in flags:
-            for a in flags:
-                for b in flags:
-                    for last, across in itertools.product(("", "mid", "last"), flags if inside_stair else (False,)):
+            for a in flips:
+                for b in flips:
+                    for last, across in itertools.product(baths_at, flags if inside_stair else (False,)):
                         local, tight = layout_local(inp, U, V, mirror, a, b, plan, ratio, zoned, all_attached, last,
                                                     branch_side=bside, across=across)
                         if plan.endswith("hall") and any(r["v1"] <= r["v0"] for r in local):
@@ -3889,7 +4045,7 @@ def ranked_designs(inp, all_attached=False):
                             if key in built:
                                 continue
                             built.add(key)
-                            design = build_design(inp, box, U, V, copy.deepcopy(local), tight, trim_mode=trim_mode)
+                            design = build_design(inp, box, U, V, _copy_rooms(local), tight, trim_mode=trim_mode)
                             design["name"] = name
                             design["rank"] -= living_room_penalty(design, inp["unit"])
                             sig = {(r["floor"], r["type"], r["col"], round(r["v0"] / (1.0 if r["col"] is not None else 9)))
@@ -3902,6 +4058,12 @@ def ranked_designs(inp, all_attached=False):
     # Layouts that keep bedrooms, kitchen and bathrooms private always come first.
     private = [d for d in pool if d["private"]]
     pool = private or pool
+
+    # Drop layouts with much bigger secondary rooms than necessary, as long as enough others remain.
+    least = min((d["oversize"] for d in pool), default=0)
+    balanced = [d for d in pool if d["oversize"] <= least + 3]
+    if len(balanced) >= MAX_DESIGNS:
+        pool = balanced
 
     # Keeping the bathroom off the living room is not worth crushing other rooms to do it.
     fewest = min((d["cramped"] for d in pool), default=0)
@@ -3932,14 +4094,35 @@ def ranked_designs(inp, all_attached=False):
                 used = [c["sig"][0] for c in chosen]
                 chosen.append(max(fresh, key=lambda d: d["rank"] - 10 * used.count(d["sig"][0])))
     for d in chosen:
-        del d["sig"], d["open"], d["facing"], d["rank"], d["touches_living"], d["cramped"]
+        del d["sig"], d["open"], d["facing"], d["rank"], d["touches_living"], d["cramped"], d["oversize"]
     return chosen
+
+
+# Bare minimum floor space per room (m2), used only to refuse requests that cannot fit at all.
+LEAST_AREA_M2 = {"bedrooms": 5.0, "bathrooms": 2.2, "living_rooms": 6.0, "kitchens": 3.0,
+                 "dining_rooms": 4.0, "balconies": 1.7, "study_rooms": 4.0, "store_rooms": 1.2}
+MANY_ROOMS = 40  # above this, fewer variants are tried so the answer still arrives
+
+
+def check_rooms_fit(inp):
+    box = envelope(inp)
+    k = FT_TO_M if inp["unit"] == "ft" else 1.0
+    area = (box[2] - box[0]) * (box[3] - box[1])  # metres
+    for fc in inp["floor_configs"]:
+        rooms = sum(fc[key] for key in LEAST_AREA_M2)
+        need = sum(fc[key] * each for key, each in LEAST_AREA_M2.items())
+        if rooms > 12 and need > area:
+            unit = inp["unit"]
+            raise ValueError(f"Floor {fc['floor']} cannot fit {rooms} rooms: they need at least "
+                             f"{need / k ** 2:.0f} {unit}2 and the plot gives {area / k ** 2:.0f} {unit}2. "
+                             "Use a bigger plot, more floors or fewer rooms.")
 
 
 def generate_layout(raw_inputs, offset=0, count=3):
     """Return `count` designs starting at `offset` (capped at MAX_DESIGNS total);
     the first is also mirrored at top level."""
     inp = read_inputs(raw_inputs)
+    check_rooms_fit(inp)
     designs = ranked_designs(inp)
     if any(fc["bedrooms"] >= 1 and fc["bathrooms"] == fc["bedrooms"] for fc in inp["floor_configs"]):
         common, private = designs, ranked_designs(inp, all_attached=True)
