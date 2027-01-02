@@ -19,6 +19,8 @@ import math
 import shutil
 from pathlib import Path
 
+import hall_plan
+
 FT_TO_M = 0.3048
 DEFAULT_BUFFER_M = 1.0 * FT_TO_M  # 0.3048 m (1 ft buffer on every side)
 
@@ -2595,6 +2597,18 @@ def plan_doors(local, pillars_local, U, V):
             done.append(child)
             level = 0
 
+        # second doors: the hall opens to dining, garden, balcony and lobby; bedrooms to a balcony
+        for a_types, b_type in ((("living_room",), "dining"), (("living_room",), "garden"),
+                                (("living_room", "bedroom", "master_bedroom"), "balcony"),
+                                (("living_room",), "corridor"), (("kitchen",), "dining")):
+            for a in [r for r in done if r["type"] in a_types]:
+                for b in [r for r in done if r["type"] == b_type]:
+                    if a.get("to") == b_type or b.get("to") == a["type"]:
+                        continue
+                    for seg in _shared_walls(a, b, 1.0):
+                        if place(b, a, seg, 0.9):
+                            break
+
 
 def envelope(inp):
     """Rectangle (x0, y0, x1, y1) in metres along the centre lines of the outer walls.
@@ -3556,11 +3570,12 @@ def build_design(inp, box, U, V, local, tight, trim_mode="both"):
     def q(metres):
         return round(metres / k, 3)
 
-    merge_extra_stores(local, inp, U, V)
-    trim_corridors(local, inp, U, V, trim_mode=trim_mode)
-    align_corridor_doors(local)
-    favour_primary_rooms(local)
-    trim_secondary_rooms(local, U, V)
+    if not any(r.get("planned") for r in local):   # hall plans are already sized
+        merge_extra_stores(local, inp, U, V)
+        trim_corridors(local, inp, U, V, trim_mode=trim_mode)
+        align_corridor_doors(local)
+        favour_primary_rooms(local)
+        trim_secondary_rooms(local, U, V)
     pillars_local = compute_pillars_local(local, U, V, inp["floors"], WALL_M[inp["weather"]][0] / 2)
     plan_doors(local, pillars_local, U, V)
 
@@ -4113,6 +4128,49 @@ def living_room_penalty(design, unit):
     return cost
 
 
+def planned_designs(inp, box, U, V, all_attached):
+    """Best hall plan and best mixed plan that obey every strict rule, if the plot allows them."""
+    floors = program(inp, all_attached)
+    if inp["floors"] > 1 and (inp["stair_main_location"] != "inside" or inp["stair_terrace_location"] == "outside"):
+        return []
+    if any(f.count("living_room") != 1 for f in floors):
+        return []
+    # take the stair's real geometry, per floor, from a standard layout
+    sample, _ = layout_local(inp, U, V, False, False, False, "central", 0.5, False, all_attached, "")
+    stairs = {r["floor"]: r for r in sample if r["type"] == "staircase" and not r.get("is_exterior")}
+    if stairs and len(stairs) != len(floors):
+        return []
+    sw = max([2.4] + [r["footprint_w_m"] for r in stairs.values()])
+    sd = max([r["footprint_d_m"] for r in stairs.values()] or [0.0])
+    head = max(2.8, CAR_AREA_M2 / sw) if "garage" in floors[0] else 0.0
+    out = []
+    for name, mixed in (("Hall plan", False), ("Mixed hall and lobby", True)):
+        plans = hall_plan.search(round(U, 3), round(V, 3), tuple(map(tuple, floors)), sw, sd or 0.01, head, mixed)
+        if not plans:
+            continue
+        local = []
+        for n, (stair, hall, lobby, cells) in enumerate(plans, 1):
+            items = [("living_room", hall)] + cells + ([("corridor", lobby)] if lobby else [])
+            if "garage" in floors[n - 1]:
+                items.append(("garage", (0.0, stair[1], 0.0, head)))
+            if n in stairs:
+                items.append(("staircase", stair))
+            for t, (u0, u1, v0, v1) in items:
+                d = dict(stairs[n]) if t == "staircase" else {"type": t, "floor": n}
+                d.update(u0=u0, u1=u1, v0=v0, v1=v1, col=None, planned=True, ext_left=u0 < 0.02,
+                         ext_right=u1 > U - 0.02, ext_front=v0 < 0.02, ext_back=v1 > V - 0.02)
+                if t == "garage":
+                    d["cars"] = inp["floor_configs"][0]["parking_spaces"]
+                local.append(d)
+        design = build_design(inp, box, U, V, split_suites(local), False, trim_mode="none")
+        if design["private"]:
+            design["name"] = name
+            for key in ("rank", "touches_living", "cramped", "oversize", "facing", "small_beds", "entry_ok"):
+                design.pop(key, None)
+            out.append(design)
+    return out
+
+
 def ranked_designs(inp, all_attached=False):
     """All distinct designs, best first. Honors per-floor corridor counts strictly and
     explores trimmed / partial / front-living corridor patterns alongside classic layouts."""
@@ -4233,7 +4291,8 @@ def ranked_designs(inp, all_attached=False):
                 chosen.append(max(fresh, key=lambda d: d["rank"] - 10 * used.count(d["sig"][0])))
     for d in chosen:
         del d["sig"], d["open"], d["facing"], d["rank"], d["touches_living"], d["cramped"], d["oversize"], d["small_beds"], d["entry_ok"]
-    return chosen
+    planned = planned_designs(inp, box, U, V, all_attached)
+    return (planned + chosen)[:MAX_DESIGNS]
 
 
 # Bare minimum floor space per room (m2), used only to refuse requests that cannot fit at all.
